@@ -1,118 +1,192 @@
 #include "ibm.h"
 
-/*#include "sound_opl.h"
-#include "adlibgold.h"
-#include "sound_pas16.h"
-#include "sound_sb.h"
-#include "sound_sb_dsp.h"
-#include "sound_wss.h"*/
 #include "timer.h"
 
-#define TIMERS_MAX 32
+uint64_t TIMER_USEC;
+uint32_t timer_target;
 
-int TIMER_USEC;
+/*Enabled timers are stored in a linked list, with the first timer to expire at
+  the head.*/
+static pc_timer_t *timer_head = NULL;
 
-static struct
-{
-	int present;
-	void (*callback)(void *priv);
-	void *priv;
-	int *enable;
-	int *count;
-} timers[TIMERS_MAX];
+/*All timers ever registered via timer_add are tracked here so we can
+  safely disable them all on reset, even if the caller forgot to call
+  timer_disable before freeing the containing struct.*/
+#define MAX_TIMERS 256
+static pc_timer_t *all_timers[MAX_TIMERS];
+static int num_timers = 0;
 
-int timers_present = 0;
-int timer_one = 1;
-	
-int timer_count = 0, timer_latch = 0;
-int timer_start = 0;
+static inline int timer_valid(pc_timer_t *timer) {
+        return timer && timer->magic == TIMER_MAGIC;
+}
 
-void timer_process()
-{
-	int c;
-	int retry;
-	int process = 0;
-	/*Get actual elapsed time*/
-	int diff = timer_latch - timer_count;
-	int enable[TIMERS_MAX];
+void timer_enable(pc_timer_t *timer) {
+        pc_timer_t *timer_node;
 
-	timer_latch = 0;
-
-        for (c = 0; c < timers_present; c++)
-        {
-                enable[c] = *timers[c].enable;
-                if (*timers[c].enable)
-                {
-                        *timers[c].count = *timers[c].count - diff;
-                        if (*timers[c].count <= 0)
-                                process = 1;
-                }
-        }
-        
-        if (!process)
+        if (!timer_valid(timer))
                 return;
 
-        while (1)
-        {
-                int lowest = 1, lowest_c;
-                
-                for (c = 0; c < timers_present; c++)
-                {
-                        if (enable[c])
-                        {
-                                if (*timers[c].count < lowest)
-                                {
-                                        lowest = *timers[c].count;
-                                        lowest_c = c;
-                                }
+        if (timer->enabled)
+                timer_disable(timer);
+
+        if (timer->next || timer->prev)
+                fatal("timer_enable - timer->next\n");
+
+        timer->enabled = 1;
+
+        /*List currently empty - add to head*/
+        if (!timer_head) {
+                timer_head = timer;
+                timer->next = timer->prev = NULL;
+                timer_target = timer_head->ts_integer;
+                return;
+        }
+
+        timer_node = timer_head;
+
+        while (1) {
+                if (!timer_valid(timer_node)) {
+                        /* Corrupted list - truncate here */
+                        pclog("timer_enable: corrupted node %p in list, truncating\n", timer_node);
+                        /* Find the previous valid node and cap the list */
+                        if (timer_node == timer_head) {
+                                timer_head = timer;
+                                timer->next = timer->prev = NULL;
+                                timer_target = timer->ts_integer;
+                        } else {
+                                /* The prev pointer of the corrupt node is unreliable,
+                                   so just append to head */
+                                timer->next = timer_head;
+                                timer->prev = NULL;
+                                timer_head->prev = timer;
+                                timer_head = timer;
+                                timer_target = timer->ts_integer;
+                        }
+                        return;
+                }
+
+                /*Timer expires before timer_node. Add to list in front of timer_node*/
+                if (TIMER_LESS_THAN(timer, timer_node)) {
+                        timer->next = timer_node;
+                        timer->prev = timer_node->prev;
+                        timer_node->prev = timer;
+                        if (timer->prev)
+                                timer->prev->next = timer;
+                        else {
+                                timer_head = timer;
+                                timer_target = timer_head->ts_integer;
+                        }
+                        return;
+                }
+
+                /*timer_node is last in the list. Add timer to end of list*/
+                if (!timer_node->next) {
+                        timer_node->next = timer;
+                        timer->prev = timer_node;
+                        return;
+                }
+
+                timer_node = timer_node->next;
+        }
+}
+void timer_disable(pc_timer_t *timer) {
+        if (!timer_valid(timer))
+                return;
+
+        if (!timer->enabled)
+                return;
+
+        if (!timer->next && !timer->prev && timer != timer_head)
+                fatal("timer_disable - !timer->next\n");
+
+        timer->enabled = 0;
+
+        if (timer->prev)
+                timer->prev->next = timer->next;
+        else
+                timer_head = timer->next;
+        if (timer->next)
+                timer->next->prev = timer->prev;
+        timer->prev = timer->next = NULL;
+}
+static void timer_remove_head() {
+        if (timer_head) {
+                pc_timer_t *timer = timer_head;
+                timer_head = timer->next;
+                if (timer_head) {
+                        if (!timer_valid(timer_head)) {
+                                pclog("timer_remove_head: next node %p is corrupted, clearing list\n", timer_head);
+                                timer_head = NULL;
+                        } else {
+                                timer_head->prev = NULL;
                         }
                 }
-                
-                if (lowest > 0)
+                timer->next = timer->prev = NULL;
+                timer->enabled = 0;
+        }
+}
+
+void timer_process() {
+        while (timer_head) {
+                pc_timer_t *timer = timer_head;
+
+                if (!timer_valid(timer)) {
+                        pclog("timer_process: head %p is corrupted, clearing list\n", timer);
+                        timer_head = NULL;
+                        break;
+                }
+
+                if (!TIMER_LESS_THAN_VAL(timer, (uint32_t)tsc))
                         break;
 
-                timers[lowest_c].callback(timers[lowest_c].priv);
-                enable[lowest_c] = *timers[lowest_c].enable;
-        }              
+                timer_remove_head();
+                timer->callback(timer->p);
+        }
+
+        if (timer_head)
+                timer_target = timer_head->ts_integer;
 }
 
-void timer_update_outstanding()
-{
-	int c;
-	timer_latch = 0x7fffffff;
-	for (c = 0; c < timers_present; c++)
-	{
-		if (*timers[c].enable && *timers[c].count < timer_latch)
-			timer_latch = *timers[c].count;
-	}
-	timer_count = timer_latch = (timer_latch + ((1 << TIMER_SHIFT) - 1)) >> TIMER_SHIFT;
+void timer_reset() {
+        int i;
+
+        pclog("timer_reset\n");
+
+        /* Disable every registered timer so their next/prev pointers are
+           cleaned up before device_close_all() frees the containing structs. */
+        for (i = 0; i < num_timers; i++) {
+                pc_timer_t *t = all_timers[i];
+                if (t && t->magic == TIMER_MAGIC) {
+                        t->enabled = 0;
+                        t->prev = t->next = NULL;
+                        t->magic = 0; /* Invalidate so freed memory is detectable */
+                }
+        }
+
+        timer_target = 0;
+        tsc = 0;
+        tsc_read_offset = 0;
+        timer_head = NULL;
+        num_timers = 0;
 }
 
-void timer_reset()
-{
-	pclog("timer_reset\n");
-	timers_present = 0;
-	timer_latch = timer_count = 0;
-//	timer_process();
-}
+void timer_add(pc_timer_t *timer, void (*callback)(void *p), void *p, int start_timer) {
+        /* If this timer is still in the active list, disable it first */
+        if (timer->magic == TIMER_MAGIC && timer->enabled)
+                timer_disable(timer);
 
-int timer_add(void (*callback)(void *priv), int *count, int *enable, void *priv)
-{
-	if (timers_present < TIMERS_MAX)
-	{
-//		pclog("timer_add : adding timer %i\n", timers_present);
-		timers[timers_present].present = 1;
-		timers[timers_present].callback = callback;
-		timers[timers_present].priv = priv;
-		timers[timers_present].count = count;
-		timers[timers_present].enable = enable;
-		timers_present++;
-		return timers_present - 1;
-	}
-	return -1;
-}
+        memset(timer, 0, sizeof(pc_timer_t));
 
-void timer_set_callback(int timer, void (*callback)(void *priv))
-{
-	timers[timer].callback = callback;
+        timer->magic = TIMER_MAGIC;
+        timer->callback = callback;
+        timer->p = p;
+        timer->enabled = 0;
+        timer->prev = timer->next = NULL;
+
+        /* Track this timer for cleanup on reset */
+        if (num_timers < MAX_TIMERS)
+                all_timers[num_timers++] = timer;
+
+        if (start_timer)
+                timer_set_delay_u64(timer, 0);
 }
