@@ -729,6 +729,7 @@ void retro_deinit(void) {}
 
 static char *lr_argv[8];
 static char lr_cfg_path[700];
+static int lr_from_options;
 static char lr_floppy[700];
 
 static bool lr_has_ext(const char *path, const char *ext) {
@@ -746,7 +747,8 @@ bool retro_load_game(const struct retro_game_info *game) {
                 return false;
         }
         lr_argv[0] = arg0;
-        if (game && game->path && lr_has_ext(game->path, "cfg")) {
+        lr_from_options = !(game && game->path && lr_has_ext(game->path, "cfg"));
+        if (!lr_from_options) {
                 snprintf(lr_cfg_path, sizeof(lr_cfg_path), "%s", game->path);
         } else {
                 lr_floppy[0] = 0;
@@ -829,9 +831,25 @@ void retro_unload_game(void) {
         lr_started = 0;
 }
 
+/* Restart: a machine made from the core options is made again from them, as
+ * standalone PCem rebuilds the machine when its settings change */
 void retro_reset(void) {
-        if (lr_started)
-                resetpchard();
+        if (!lr_started)
+                return;
+        if (lr_from_options) {
+                savenvr();
+                lr_write_options_config(lr_cfg_path, lr_floppy[0] ? lr_floppy : NULL);
+                device_close_all();
+                mem_mapping_clear();
+                loadconfig(lr_cfg_path);
+                if (!loadbios()) {
+                        lr_message("PCem: that model's ROMs are not in system/pcem/roms", 600);
+                        return;
+                }
+                if (!video_card_available(video_old_to_new(gfxcard)))
+                        lr_message("PCem: that graphics card's ROMs are not in system/pcem/roms", 600);
+        }
+        resetpchard();
 }
 
 void retro_run(void) {
