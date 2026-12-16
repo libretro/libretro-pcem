@@ -43,6 +43,9 @@
 #include "timer.h"
 #include "video.h"
 #include "hdd.h"
+#include "codegen.h"
+#include "ide_atapi.h"
+#include "scsi_zip.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -92,7 +95,6 @@ int video_width = 640, video_height = 480;
 extern void initpc(int argc, char *argv[]);
 extern void runpc(void);
 extern void resetpchard(void);
-extern void closepc(void);
 extern void savenvr(void);
 extern void onesec(void);
 extern void dumppic(void);
@@ -811,7 +813,19 @@ void retro_unload_game(void) {
         device_close_all();
         mem_mapping_clear();
         midi_close();
-        closepc();
+        /* closepc() without its debug dumps (ram.dmp and others into the
+         * working directory), and without an ATAPI drive on machines that
+         * have none: atapi is NULL on an XT */
+        codegen_close();
+        if (atapi && atapi->exit)
+                atapi->exit();
+        disc_close(0);
+        disc_close(1);
+        closevideo();
+        lpt1_device_close();
+        mouse_emu_close();
+        device_close_all();
+        zip_eject();
         lr_started = 0;
 }
 
