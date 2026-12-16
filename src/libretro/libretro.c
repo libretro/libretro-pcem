@@ -168,7 +168,9 @@ VIDEO_BITMAP *create_bitmap(int x, int y) {
         return b;
 }
 
-/* No host CD-ROM drives: images only */
+/* No host CD-ROM drives: images only (the ioctl files define these) */
+int cdrom_drive;
+int old_cdrom_drive;
 int ioctl_open(char d) { return 0; }
 void ioctl_reset() {}
 void ioctl_close() {}
