@@ -79,6 +79,12 @@ else
    OPTFLAGS := -O2 -fomit-frame-pointer -fno-strict-aliasing -DNDEBUG
 endif
 
+# The Voodoo recompiler uses SSE2 intrinsics, which 32-bit x86 compilers
+# leave off by default.
+ifneq (,$(filter i386% i486% i586% i686%,$(TRIPLE)))
+   OPTFLAGS += -msse2
+endif
+
 CFLAGS += $(OPTFLAGS) $(fpic) $(DEFINES) $(INCFLAGS) -fno-common -w
 CXXFLAGS += $(OPTFLAGS) $(fpic) $(DEFINES) $(INCFLAGS) -fno-common -w
 
