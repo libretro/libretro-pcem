@@ -190,3 +190,10 @@ void timer_add(pc_timer_t *timer, void (*callback)(void *p), void *p, int start_
         if (start_timer)
                 timer_set_delay_u64(timer, 0);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the timers in the order they were added, which is the same in
+ * every run of one machine configuration */
+int timer_state_count(void) { return num_timers; }
+pc_timer_t *timer_state_get(int i) { return (i >= 0 && i < num_timers) ? all_timers[i] : NULL; }
+#endif

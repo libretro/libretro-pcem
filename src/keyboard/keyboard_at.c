@@ -853,3 +853,34 @@ void keyboard_at_init_ps2() {
         timer_add(&keyboard_at.refresh_timer, at_refresh, NULL, 1);
         keyboard_at.is_ps2 = 1;
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller, without its timers and mouse hooks (the
+ * structure has no name, so the offsets are taken from the variable) */
+#define KAT_OFF(m) ((size_t)((uint8_t *)&keyboard_at.m - (uint8_t *)&keyboard_at))
+void *keyboard_at_state(size_t *size, const lr_keep_t **keep) {
+        static lr_keep_t k[5];
+        k[0].off = KAT_OFF(mouse_write);
+        k[0].len = sizeof(keyboard_at.mouse_write);
+        k[1].off = KAT_OFF(mouse_p);
+        k[1].len = sizeof(keyboard_at.mouse_p);
+        k[2].off = KAT_OFF(refresh_timer);
+        k[2].len = sizeof(keyboard_at.refresh_timer);
+        k[3].off = KAT_OFF(send_delay_timer);
+        k[3].len = sizeof(keyboard_at.send_delay_timer);
+        k[4].off = k[4].len = 0;
+        *size = sizeof(keyboard_at);
+        *keep = k;
+        return &keyboard_at;
+}
+void keyboard_at_state_queues(uint8_t **ctrl, int **ctrl_start, int **ctrl_end, uint8_t **key, int **key_start,
+                              int **key_end) {
+        *ctrl = key_ctrl_queue;
+        *ctrl_start = &key_ctrl_queue_start;
+        *ctrl_end = &key_ctrl_queue_end;
+        *key = key_queue;
+        *key_start = &key_queue_start;
+        *key_end = &key_queue_end;
+}
+#endif

@@ -1468,3 +1468,8 @@ void mem_a20_recalc() {
 }
 
 uint32_t get_phys_virt, get_phys_phys;
+
+#ifdef __LIBRETRO__
+/* Save states: the A20 gate's state */
+int *mem_state_a20(void) { return &mem_a20_state; }
+#endif
