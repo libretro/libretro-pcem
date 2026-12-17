@@ -31,7 +31,7 @@
 #include <sys/stat.h>
 #include "dosbox/cdrom.h"
 
-#if !defined(WIN32)
+#if !defined(WIN32) && !defined(HAVE_LIBNX)
 #include <libgen.h>
 #else
 #include <string.h>
@@ -242,7 +242,8 @@ bool CDROM_Interface_Image::CanReadPVD(TrackFile *file, int sectorSize, bool mod
 		(pvd[8] == 1 && !strncmp((char *)(&pvd[9]), "CDROM", 5) && pvd[14] == 1));
 }
 
-#if defined(WIN32)
+/* also on Switch, whose libc declares dirname() but does not have it */
+#if defined(WIN32) || defined(HAVE_LIBNX)
 static string dirname(char *file) {
 	char *sep = strrchr(file, '\\');
 	if (sep == NULL)

@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(PCEM_NO_JIT)
 #include <pthread.h>
 #endif
 #include "ibm.h"
@@ -398,7 +398,7 @@ static void __attribute__((noinline)) exec_recompiler(void) {
 
                 cpu_new_blocks++;
 
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(PCEM_NO_JIT)
                 pthread_jit_write_protect_np(0);
 #endif
                 codegen_block_start_recompile(block);
@@ -479,7 +479,7 @@ static void __attribute__((noinline)) exec_recompiler(void) {
                         codegen_reset();
 
                 codegen_in_recompile = 0;
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(PCEM_NO_JIT)
                 pthread_jit_write_protect_np(1);
 #endif
         } else if (!cpu_state.abrt) {

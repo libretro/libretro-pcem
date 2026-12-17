@@ -265,11 +265,11 @@ void initpc(int argc, char *argv[]) {
         // this is now done per-model
         // mem_add_bios();
 
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(PCEM_NO_JIT)
         pthread_jit_write_protect_np(0);
 #endif
         codegen_init();
-#if defined(__APPLE__) && defined(__aarch64__)
+#if defined(__APPLE__) && defined(__aarch64__) && !defined(PCEM_NO_JIT)
         pthread_jit_write_protect_np(1);
 #endif
 
@@ -652,6 +652,10 @@ void loadconfig(char *fn) {
         p = (char *)config_get_string(CFG_MACHINE, NULL, "fpu", "none");
         fpu_type = fpu_get_type(model, cpu_manufacturer, cpu, p);
         cpu_use_dynarec = config_get_int(CFG_MACHINE, NULL, "cpu_use_dynarec", 0);
+#ifdef PCEM_NO_JIT
+        /* No executable memory for the recompiler on this platform */
+        cpu_use_dynarec = 0;
+#endif
         cpu_waitstates = config_get_int(CFG_MACHINE, NULL, "cpu_waitstates", 0);
 
         p = (char *)config_get_string(CFG_MACHINE, NULL, "gfxcard", "");

@@ -8,7 +8,7 @@ The emulator is upstream PCem as it is; `src/libretro/libretro.c` stands in for 
 
 ## Platforms
 
-`src/Makefile.libretro` builds the core; GitHub Actions builds it for Linux x86-64 and ARM64 and Windows x86-64 (`.github/workflows/libretro.yml`), the buildbot from `.gitlab-ci.yml`. The CPU runs on PCem's recompiler on x86-64, x86, ARM64 and 32-bit ARM hosts, on its interpreter elsewhere. Tested in RetroArch on an ARM64 Linux machine (Snapdragon 7c): the AMI XT clone and the AMI 486 (on the recompiler) boot to their BIOS.
+`src/Makefile.libretro` builds the core; GitHub Actions builds it for Linux x86-64 and ARM64 and Windows x86-64 (`.github/workflows/libretro.yml`), the buildbot from `.gitlab-ci.yml` for Linux (x86-64, x86, ARM64), Windows (x86-64, x86), macOS (x86-64, ARM64), Android (arm64-v8a, armeabi-v7a, x86, x86_64), iOS, tvOS and Switch. The CPU runs on PCem's recompiler on x86-64, x86, ARM64 and 32-bit ARM hosts. On iOS, tvOS and Switch there is no memory that generated code can run from, so the interpreter emulates the CPU and the CPU Recompiler option is not shown; it is slow, and the machines whose CPUs standalone PCem only runs on the recompiler (Pentium and later) may not work there. Tested in RetroArch on an ARM64 Linux machine (Snapdragon 7c): the AMI XT clone and the AMI 486 (on the recompiler) boot to their BIOS.
 
 ## Files
 

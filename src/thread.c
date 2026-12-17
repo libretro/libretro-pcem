@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(HAVE_LIBNX)
 #include <sys/time.h>
 #endif
 #include "thread.h"
@@ -91,6 +91,33 @@ void thread_destroy_mutex(mutex_t *_mutex) {
 #else
 #include <pthread.h>
 #include <unistd.h>
+#ifdef __ANDROID__
+#include <signal.h>
+#include <string.h>
+
+/* Bionic has no pthread_cancel(). The threads PCem kills are its devices'
+   FIFO and render loops, which never return by themselves, so on Android
+   they are stopped by a signal whose handler ends the thread. */
+#define THREAD_KILL_SIGNAL SIGUSR2
+
+static void thread_exit_handler(int sig) {
+        (void)sig;
+        pthread_exit(NULL);
+}
+
+static void thread_install_exit_handler(void) {
+        static int installed = 0;
+        struct sigaction sa;
+
+        if (installed)
+                return;
+        memset(&sa, 0, sizeof(sa));
+        sa.sa_handler = thread_exit_handler;
+        sigemptyset(&sa.sa_mask);
+        sigaction(THREAD_KILL_SIGNAL, &sa, NULL);
+        installed = 1;
+}
+#endif
 
 typedef struct event_pthread_t {
         pthread_cond_t cond;
@@ -101,6 +128,9 @@ typedef struct event_pthread_t {
 thread_t *thread_create(void (*thread_rout)(void *param), void *param) {
         pthread_t *thread = malloc(sizeof(pthread_t));
 
+#ifdef __ANDROID__
+        thread_install_exit_handler();
+#endif
         pthread_create(thread, NULL, (void *)thread_rout, param);
 
         return thread;
@@ -109,7 +139,11 @@ thread_t *thread_create(void (*thread_rout)(void *param), void *param) {
 void thread_kill(thread_t *handle) {
         pthread_t *thread = (pthread_t *)handle;
 
+#ifdef __ANDROID__
+        pthread_kill(*thread, THREAD_KILL_SIGNAL);
+#else
         pthread_cancel(*thread);
+#endif
         pthread_join(*thread, NULL);
 
         free(thread);
