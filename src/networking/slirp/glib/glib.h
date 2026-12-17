@@ -20,11 +20,15 @@
 /* GLib's headers bring in <signal.h>, which libslirp's fork_exec relies on */
 #include <signal.h>
 #else
-/* and on Windows <io.h> and <fcntl.h>: open, read, lseek and close, for the
- * TFTP server and the sockets (GCC 14 and later stop at an implicit
- * declaration) */
+/* and on Windows the CRT's open, read, lseek and close, for the TFTP server:
+ * MXE's MinGW with GCC 16 declares only the _-prefixed ones, and GCC 14 and
+ * later stop at an implicit declaration */
 #include <io.h>
 #include <fcntl.h>
+#define open(...) _open(__VA_ARGS__)
+#define read(f, b, n) _read(f, b, n)
+#define lseek(f, o, w) _lseek(f, o, w)
+#define close(f) _close(f)
 #endif
 
 #ifdef _WIN32
