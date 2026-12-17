@@ -38,6 +38,9 @@ typedef struct lr_dev_state_t {
         void (*idle)(void *p);
         void (*preload)(void *p);
         void (*loaded)(void *p);
+        /* a second structure of the device, saved after this one (its
+         * hooks are this one's) */
+        struct lr_dev_state_t *next;
 } lr_dev_state_t;
 
 #endif
