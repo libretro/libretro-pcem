@@ -24,6 +24,7 @@ Everything goes under RetroArch's system directory, in `pcem/`:
 - **A PCem machine configuration (`.cfg`)**, made with standalone PCem: that machine, with its disks, drives, cards and memory. The core options do not change it.
 - **A floppy image** (`.img`, `.ima`, `.vfd`, `.flp`, `.fdi`, …): a machine from the core options, with the image in drive A:.
 - **A CD image** (`.iso`, `.cue`): a machine from the core options, with the image in its CD-ROM drive (on the secondary IDE channel, as PCem has it by default; the model needs an IDE controller).
+- **A hard disk image** (`.vhd`, `.hdd`, or an `.img`/`.ima` bigger than a floppy): a machine from the core options with the image as its hard disk C:, on IDE (XTIDE on an XT). The geometry is the VHD's, else the one the image's partition table was made with, else 16 heads and 63 sectors per track.
 - **An `.m3u` playlist** of floppy and CD images, one per line, relative to the playlist: a machine from the core options, with the first floppy in drive A: and the first CD image in the CD-ROM drive.
 - **No content** (Load Core, Start Core): a machine from the core options. Without a disk it boots to its BIOS.
 
@@ -39,7 +40,9 @@ MIDI out (the MPU-401 and the Sound Blaster's MIDI port) goes to RetroArch's MID
 
 - **Model**: the machine, from those whose ROMs are present.
 - **Graphics Card**: for a model without its own graphics.
-- **Sound Card**, **Memory**, **CPU Recompiler**.
+- **CPU Manufacturer**, **CPU Speed**: the model's CPU of that maker that is the fastest at most that clock (Default: the model's first CPU).
+- **FPU**: a coprocessor in the CPU's socket (CPUs with one built in always have it).
+- **Sound Card**, **Gravis UltraSound**, **Game Blaster**, **Innovation SSI-2001**, **3dfx Voodoo Graphics** (PCI models), **Memory**, **CPU Recompiler**.
 - **Host CD-ROM Drive**: one of the host's CD-ROM drives as the machine's, on Linux, Windows and macOS (on macOS only drives with a disc are listed), when the content is no CD image. A `.cfg` names its own drive (`cdrom_drive`, and `cdrom_device_path` on Linux), as standalone PCem writes it.
 - **Network Card**: an NE2000 (ISA) or RTL8029AS (PCI) on the host's network through NAT, as standalone PCem's SLiRP (libslirp 4.7.0, in `src/networking/slirp`, BSD licence): the guest gets 10.2.0.15 by DHCP, with 10.2.0.2 as its gateway and 10.2.0.3 as its DNS server. Not on Switch.
 

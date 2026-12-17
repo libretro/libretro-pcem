@@ -542,6 +542,26 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
         {"pcem_gfxcard", "Graphics Card", NULL, "The graphics card, for a model without its own graphics.", NULL, "system",
          {{NULL, NULL}}, NULL},
         {"pcem_sndcard", "Sound Card", NULL, "The sound card.", NULL, "system", {{NULL, NULL}}, NULL},
+        /* filled in from the models whose ROMs are there (lr_fill_options) */
+        {"pcem_cpu_manu", "CPU Manufacturer", NULL,
+         "The CPU's maker, among those the model takes (Intel, AMD, Cyrix, ...). Default: the model's first.", NULL, "system",
+         {{"default", "Default"}, {NULL, NULL}}, "default"},
+        {"pcem_cpu_speed", "CPU Speed", NULL,
+         "The CPU's clock: the model's CPU of that maker that is the fastest at most this fast, else its slowest. "
+         "Default: the model's first CPU.",
+         NULL, "system", {{"default", "Default"}, {NULL, NULL}}, "default"},
+        {"pcem_fpu", "FPU", NULL,
+         "A math coprocessor in its socket, the model's first one for that CPU (8087, 287, 387). CPUs with one built in "
+         "(486DX and later) always have it.",
+         NULL, "system", {{"none", "None"}, {"installed", "Installed"}, {NULL, NULL}}, "none"},
+        {"pcem_gus", "Gravis UltraSound", NULL, "A Gravis UltraSound besides the sound card.", NULL, "system",
+         {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
+        {"pcem_voodoo", "3dfx Voodoo Graphics", NULL, "A 3dfx Voodoo beside the graphics card. Needs a PCI model.", NULL,
+         "system", {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
+        {"pcem_gameblaster", "Game Blaster", NULL, "A Creative Game Blaster (CMS) besides the sound card.", NULL, "system",
+         {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
+        {"pcem_ssi2001", "Innovation SSI-2001", NULL, "An Innovation SSI-2001 (SID) besides the sound card.", NULL, "system",
+         {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
         {"pcem_mem", "Memory", NULL, "The memory, within what the model takes.", NULL, "system",
          {{"1", "1 MB"}, {"2", "2 MB"}, {"4", "4 MB"}, {"8", "8 MB"}, {"16", "16 MB"}, {"32", "32 MB"}, {"64", "64 MB"},
           {"128", "128 MB"}, {"256", "256 MB"}, {NULL, NULL}},
@@ -604,6 +624,93 @@ static void lr_write_host_cdrom(FILE *f, const char *v) {
 #endif
 }
 #endif
+
+/* CPU Manufacturer and CPU Speed: every maker and clock of the models whose
+ * ROMs are there, as the per-model lists would not fit an option */
+static char lr_manu_names[16][8];
+static char lr_speed_names[LR_MAX_VALUES][2][16];
+
+static void lr_fill_cpu_manus(struct retro_core_option_v2_definition *def) {
+        int m, k, i, n = 0;
+        for (m = 0; m < model_count(); m++) {
+                if (!models[m] || !romspresent[models[m]->id])
+                        continue;
+                for (k = 0; k < 5 && models[m]->cpu[k].cpus; k++) {
+                        const char *name = models[m]->cpu[k].name;
+                        if (!name[0])
+                                continue;
+                        for (i = 0; i < n && strcmp(lr_manu_names[i], name); i++)
+                                ;
+                        if (i == n && n < 15)
+                                snprintf(lr_manu_names[n++], 8, "%s", name);
+                }
+        }
+        def->values[0].value = "default";
+        def->values[0].label = "Default";
+        for (i = 0; i < n; i++) {
+                def->values[i + 1].value = lr_manu_names[i];
+                def->values[i + 1].label = lr_manu_names[i];
+        }
+        def->values[n + 1].value = NULL;
+}
+
+static int lr_cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+static void lr_fill_cpu_speeds(struct retro_core_option_v2_definition *def) {
+        int m, k, c, i, n = 0;
+        static int speeds[LR_MAX_VALUES];
+        for (m = 0; m < model_count(); m++) {
+                if (!models[m] || !romspresent[models[m]->id])
+                        continue;
+                for (k = 0; k < 5 && models[m]->cpu[k].cpus; k++) {
+                        for (c = 0; models[m]->cpu[k].cpus[c].cpu_type != -1; c++) {
+                                int khz = (models[m]->cpu[k].cpus[c].rspeed + 500) / 1000;
+                                for (i = 0; i < n && speeds[i] != khz; i++)
+                                        ;
+                                if (i == n && n < LR_MAX_VALUES - 2)
+                                        speeds[n++] = khz;
+                        }
+                }
+        }
+        qsort(speeds, n, sizeof(int), lr_cmp_int);
+        def->values[0].value = "default";
+        def->values[0].label = "Default";
+        for (i = 0; i < n; i++) {
+                snprintf(lr_speed_names[i][0], 16, "%d", speeds[i]);
+                if (speeds[i] % 1000)
+                        snprintf(lr_speed_names[i][1], 16, "%d.%02d MHz", speeds[i] / 1000, (speeds[i] % 1000) / 10);
+                else
+                        snprintf(lr_speed_names[i][1], 16, "%d MHz", speeds[i] / 1000);
+                def->values[i + 1].value = lr_speed_names[i][0];
+                def->values[i + 1].label = lr_speed_names[i][1];
+        }
+        def->values[n + 1].value = NULL;
+}
+
+/* The model's CPU for the options: of the maker asked for (else the first),
+ * the fastest at most the clock asked for (else the slowest) */
+static void lr_pick_cpu(int m, const char *manu, const char *speed, int *manu_out, int *cpu_out) {
+        int k = 0, c, best = -1, slowest = 0, want;
+        if (manu && strcmp(manu, "default")) {
+                int j;
+                for (j = 0; j < 5 && models[m]->cpu[j].cpus; j++)
+                        if (!strcmp(models[m]->cpu[j].name, manu))
+                                k = j;
+        }
+        *manu_out = k;
+        *cpu_out = 0;
+        if (!speed || !strcmp(speed, "default"))
+                return;
+        want = atoi(speed);
+        for (c = 0; models[m]->cpu[k].cpus[c].cpu_type != -1; c++) {
+                int khz = (models[m]->cpu[k].cpus[c].rspeed + 500) / 1000;
+                if (khz <= want && (best < 0 || khz >= (models[m]->cpu[k].cpus[best].rspeed + 500) / 1000))
+                        best = c; /* the later of equal clocks: DX after SX */
+                if (models[m]->cpu[k].cpus[c].rspeed < models[m]->cpu[k].cpus[slowest].rspeed)
+                        slowest = c;
+        }
+        *cpu_out = best >= 0 ? best : slowest;
+}
 
 static char lr_model_names[ROM_MAX][2][64];
 static char lr_gfx_names[256][2][64];
@@ -674,6 +781,12 @@ static void lr_fill_options(void) {
                 if (!strcmp(lr_option_defs[c].key, "pcem_host_cdrom"))
                         lr_fill_host_cdroms(&lr_option_defs[c]);
 #endif
+        for (c = 0; lr_option_defs[c].key; c++) {
+                if (!strcmp(lr_option_defs[c].key, "pcem_cpu_manu"))
+                        lr_fill_cpu_manus(&lr_option_defs[c]);
+                else if (!strcmp(lr_option_defs[c].key, "pcem_cpu_speed"))
+                        lr_fill_cpu_speeds(&lr_option_defs[c]);
+        }
 }
 
 static const char *lr_get_option(const char *key) {
@@ -690,14 +803,117 @@ static void lr_publish_options(void) {
                 environ_cb(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &opts);
 }
 
+/* A hard disk image as the content: a .vhd or .hdd, or an .img or .ima too
+ * big for a floppy. Its geometry is the VHD footer's, else the one its
+ * partition table was made with, else 16 heads and 63 sectors. */
+static char lr_hdd[700];
+static int lr_hdd_spt, lr_hdd_hpc, lr_hdd_cyl;
+static bool lr_has_ext(const char *path, const char *ext);
+
+#ifdef _WIN32
+#define lr_fseek _fseeki64
+#define lr_ftell _ftelli64
+#else
+#define lr_fseek fseeko
+#define lr_ftell ftello
+#endif
+
+static int64_t lr_file_size(FILE *f) {
+        lr_fseek(f, 0, SEEK_END);
+        return lr_ftell(f);
+}
+
+static bool lr_is_hdd_image(const char *path) {
+        FILE *f;
+        int64_t size;
+        if (lr_has_ext(path, "vhd") || lr_has_ext(path, "hdd"))
+                return true;
+        if (!lr_has_ext(path, "img") && !lr_has_ext(path, "ima"))
+                return false;
+        f = fopen(path, "rb");
+        if (!f)
+                return false;
+        size = lr_file_size(f);
+        fclose(f);
+        return size > 2949120; /* 2.88 MB, the biggest floppy */
+}
+
+static void lr_hdd_geometry(const char *path) {
+        uint8_t b[512];
+        int64_t size;
+        FILE *f = fopen(path, "rb");
+        lr_hdd_spt = 63;
+        lr_hdd_hpc = 16;
+        lr_hdd_cyl = 0;
+        if (!f)
+                return;
+        size = lr_file_size(f);
+        if (size >= 512) {
+                lr_fseek(f, size - 512, SEEK_SET);
+                if (fread(b, 1, 512, f) == 512 && !memcmp(b, "conectix", 8)) {
+                        lr_hdd_cyl = (b[0x38] << 8) | b[0x39];
+                        lr_hdd_hpc = b[0x3a];
+                        lr_hdd_spt = b[0x3b];
+                        fclose(f);
+                        return;
+                }
+        }
+        lr_fseek(f, 0, SEEK_SET);
+        if (fread(b, 1, 512, f) == 512 && b[510] == 0x55 && b[511] == 0xaa) {
+                int i;
+                for (i = 0; i < 4; i++) {
+                        const uint8_t *e = b + 446 + 16 * i;
+                        int heads = e[5] + 1, spt = e[6] & 63;
+                        if (e[4] && spt && heads > 1 && heads <= 255) {
+                                lr_hdd_hpc = heads;
+                                lr_hdd_spt = spt;
+                                break;
+                        }
+                }
+        }
+        fclose(f);
+        lr_hdd_cyl = (int)(size / (512 * (int64_t)lr_hdd_hpc * lr_hdd_spt));
+        if (lr_hdd_cyl > 16383)
+                lr_hdd_cyl = 16383;
+}
+
 /* The machine configuration the core writes from its options */
 static void lr_write_options_config(const char *fn, const char *floppy, const char *cd) {
         const char *v;
         FILE *f = fopen(fn, "w");
         if (!f)
                 return;
-        if ((v = lr_get_option("pcem_model")))
+        if ((v = lr_get_option("pcem_model"))) {
+                int m = model_get_model_from_internal_name((char *)v);
                 fprintf(f, "model = %s\n", v);
+                if (m >= 0 && models[m]) {
+                        int manu, cpu_i;
+                        const char *fpu = "none";
+                        lr_pick_cpu(m, lr_get_option("pcem_cpu_manu"), lr_get_option("pcem_cpu_speed"), &manu, &cpu_i);
+                        fprintf(f, "cpu_manufacturer = %d\ncpu = %d\n", manu, cpu_i);
+                        if ((v = lr_get_option("pcem_fpu")) && !strcmp(v, "installed")) {
+                                const FPU *fpus = models[m]->cpu[manu].cpus[cpu_i].fpus;
+                                int c;
+                                for (c = 0; fpus && fpus[c].name; c++)
+                                        if (fpus[c].type != FPU_NONE) {
+                                                fpu = fpus[c].internal_name;
+                                                break;
+                                        }
+                        }
+                        fprintf(f, "fpu = %s\n", fpu);
+                        /* a hard disk image as the content: on the controller
+                         * the model takes, IDE on an AT, XTIDE on an XT */
+                        if (lr_hdd[0]) {
+                                fprintf(f, "hdd_controller = %s\n", (models[m]->flags & MODEL_AT) ? "ide" : "xtide");
+                                fprintf(f, "hdc_fn = %s\nhdc_sectors = %d\nhdc_heads = %d\nhdc_cylinders = %d\n", lr_hdd,
+                                        lr_hdd_spt, lr_hdd_hpc, lr_hdd_cyl);
+                        }
+                }
+        }
+        fprintf(f, "gus = %d\n", (v = lr_get_option("pcem_gus")) && !strcmp(v, "enabled"));
+        fprintf(f, "voodoo = %d\n", (v = lr_get_option("pcem_voodoo")) && !strcmp(v, "enabled"));
+        fprintf(f, "gameblaster = %d\n", (v = lr_get_option("pcem_gameblaster")) && !strcmp(v, "enabled"));
+        fprintf(f, "ssi2001 = %d\n", (v = lr_get_option("pcem_ssi2001")) && !strcmp(v, "enabled"));
         if ((v = lr_get_option("pcem_gfxcard")))
                 fprintf(f, "gfxcard = %s\n", v);
         if ((v = lr_get_option("pcem_sndcard")))
@@ -1132,7 +1348,7 @@ void retro_get_system_info(struct retro_system_info *info) {
 #else
         info->library_version = "v18";
 #endif
-        info->valid_extensions = "cfg|img|ima|vfd|flp|360|720|1200|1440|2880|fdi|iso|cue|m3u";
+        info->valid_extensions = "cfg|img|ima|vfd|flp|360|720|1200|1440|2880|fdi|iso|cue|m3u|vhd|hdd";
         info->need_fullpath = true;
         info->block_extract = true;
 }
@@ -1180,9 +1396,13 @@ bool retro_load_game(const struct retro_game_info *game) {
         if (!lr_from_options) {
                 snprintf(lr_cfg_path, sizeof(lr_cfg_path), "%s", game->path);
         } else {
+                lr_hdd[0] = 0;
                 if (game && game->path && lr_has_ext(game->path, "m3u"))
                         lr_add_m3u(game->path);
-                else if (game && game->path)
+                else if (game && game->path && lr_is_hdd_image(game->path)) {
+                        snprintf(lr_hdd, sizeof(lr_hdd), "%s", game->path);
+                        lr_hdd_geometry(lr_hdd);
+                } else if (game && game->path)
                         lr_add_image(game->path);
                 snprintf(lr_cfg_path, sizeof(lr_cfg_path), "%sconfigs/libretro.cfg", libretro_pcem_path);
                 lr_write_options_config(lr_cfg_path, lr_first_image(LR_DRIVE_FLOPPY), lr_first_image(LR_DRIVE_CD));
