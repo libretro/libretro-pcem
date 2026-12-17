@@ -55,6 +55,7 @@ int *mem_state_a20(void);
 void ali1429_state(uint8_t **regs, int **index);
 void ali1429_state_loaded(void);
 void *fdc_state(size_t *size, const lr_keep_t **keep);
+void pic_updatepending(void);
 
 extern int mem_a20_key, mem_a20_alt;
 extern uint32_t rammask;
