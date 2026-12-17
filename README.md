@@ -52,7 +52,7 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 
 - Keyboard: the frontend's keyboard, as PC scan codes.
 - Mouse: the frontend's mouse, as the mouse the configuration names (a serial Microsoft mouse by default).
-- Joysticks: the first two gamepads, left stick or D-pad and buttons B, A, Y, X.
+- Joysticks: the core option Joystick chooses the gameport's joysticks, as standalone PCem's (two 2-button joysticks by default, 4-, 6- and 8-button ones, CH Flightstick Pro, Microsoft SideWinder Pad, Thrustmaster FCS, or none). Joystick n is RetroPad n: D-pad or left stick for X and Y, right stick for the third and fourth axes, B, A, Y, X, L, R, L2, R2, Select, Start for buttons 1 to 10, D-pad for a hat. A `.cfg` keeps its own joysticks.
 
 ## Not supported yet
 

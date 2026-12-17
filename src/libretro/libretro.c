@@ -406,19 +406,31 @@ static void lr_poll_mouse(void) {
 }
 
 /* Two gamepads as PC joysticks: the left stick (or D-pad) and four buttons */
+/* The RetroPads the machine's gameport joysticks are mapped to: the D-pad or
+ * the left stick for X and Y, the right stick for the third and fourth axes,
+ * B A Y X L R L2 R2 Select Start for buttons 1 to 10, the D-pad for a hat */
+#define LR_PADS 4
+#define LR_PAD_BUTTONS 10
+static const unsigned lr_pad_buttons[LR_PAD_BUTTONS] = {
+        RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A,  RETRO_DEVICE_ID_JOYPAD_Y,  RETRO_DEVICE_ID_JOYPAD_X,
+        RETRO_DEVICE_ID_JOYPAD_L, RETRO_DEVICE_ID_JOYPAD_R,  RETRO_DEVICE_ID_JOYPAD_L2, RETRO_DEVICE_ID_JOYPAD_R2,
+        RETRO_DEVICE_ID_JOYPAD_SELECT, RETRO_DEVICE_ID_JOYPAD_START};
+
 void joystick_init() {
         int c;
-        joysticks_present = 2;
+        joysticks_present = LR_PADS;
         memset(plat_joystick_state, 0, sizeof(plat_joystick_state));
         for (c = 0; c < joysticks_present; c++) {
                 int d;
                 snprintf(plat_joystick_state[c].name, 64, "RetroPad %d", c + 1);
                 plat_joystick_state[c].nr_axes = 4;
-                plat_joystick_state[c].nr_buttons = 4;
+                plat_joystick_state[c].nr_buttons = LR_PAD_BUTTONS;
                 plat_joystick_state[c].nr_povs = 1;
                 for (d = 0; d < 4; d++) {
                         snprintf(plat_joystick_state[c].axis[d].name, 32, "Axis %d", d);
                         plat_joystick_state[c].axis[d].id = d;
+                }
+                for (d = 0; d < LR_PAD_BUTTONS; d++) {
                         snprintf(plat_joystick_state[c].button[d].name, 32, "Button %d", d);
                         plat_joystick_state[c].button[d].id = d;
                 }
@@ -428,6 +440,37 @@ void joystick_init() {
 }
 
 void joystick_close() {}
+
+/* What each RetroPad input is on the gameport, for the frontend's controls */
+static void lr_set_input_descriptors(void) {
+        static struct retro_input_descriptor desc[LR_PADS * 18 + 1];
+        static const char *names[LR_PAD_BUTTONS] = {"Button 1", "Button 2", "Button 3", "Button 4", "Button 5",
+                                                   "Button 6", "Button 7", "Button 8", "Button 9", "Button 10"};
+        unsigned p, d, n = 0;
+        for (p = 0; p < LR_PADS; p++) {
+                struct retro_input_descriptor dpad[4] = {{p, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP, "Up"},
+                                                         {p, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_DOWN, "Down"},
+                                                         {p, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_LEFT, "Left"},
+                                                         {p, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_RIGHT, "Right"}};
+                for (d = 0; d < 4; d++)
+                        desc[n++] = dpad[d];
+                for (d = 0; d < LR_PAD_BUTTONS; d++) {
+                        struct retro_input_descriptor b = {p, RETRO_DEVICE_JOYPAD, 0, lr_pad_buttons[d], names[d]};
+                        desc[n++] = b;
+                }
+                {
+                        struct retro_input_descriptor a[4] = {
+                                {p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X, "X Axis"},
+                                {p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y, "Y Axis"},
+                                {p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X, "Axis 3"},
+                                {p, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y, "Axis 4"}};
+                        for (d = 0; d < 4; d++)
+                                desc[n++] = a[d];
+                }
+        }
+        memset(&desc[n], 0, sizeof(desc[n]));
+        environ_cb(RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS, desc);
+}
 
 static int joystick_get_axis(int joystick_nr, int mapping) {
         if (mapping & POV_X) {
@@ -447,8 +490,6 @@ static int joystick_get_axis(int joystick_nr, int mapping) {
 void joystick_poll() {
         int c, d;
         for (c = 0; c < joysticks_present; c++) {
-                static const unsigned buttons[4] = {RETRO_DEVICE_ID_JOYPAD_B, RETRO_DEVICE_ID_JOYPAD_A,
-                                                    RETRO_DEVICE_ID_JOYPAD_Y, RETRO_DEVICE_ID_JOYPAD_X};
                 int x = input_state_cb(c, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X);
                 int y = input_state_cb(c, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y);
                 int up = input_state_cb(c, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_UP);
@@ -469,8 +510,8 @@ void joystick_poll() {
                         input_state_cb(c, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X);
                 plat_joystick_state[c].a[3] =
                         input_state_cb(c, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_Y);
-                for (d = 0; d < 4; d++)
-                        plat_joystick_state[c].b[d] = input_state_cb(c, RETRO_DEVICE_JOYPAD, 0, buttons[d]) ? 128 : 0;
+                for (d = 0; d < LR_PAD_BUTTONS; d++)
+                        plat_joystick_state[c].b[d] = input_state_cb(c, RETRO_DEVICE_JOYPAD, 0, lr_pad_buttons[d]) ? 128 : 0;
                 if (up && right)
                         plat_joystick_state[c].p[0] = 4500;
                 else if (down && right)
@@ -562,6 +603,12 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
          {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
         {"pcem_ssi2001", "Innovation SSI-2001", NULL, "An Innovation SSI-2001 (SID) besides the sound card.", NULL, "system",
          {{"disabled", NULL}, {"enabled", NULL}, {NULL, NULL}}, "disabled"},
+        /* filled in with PCem's gameport joysticks (lr_fill_options) */
+        {"pcem_joystick", "Joystick", NULL,
+         "The joysticks on the machine's gameport, from RetroPads 1 to 4: D-pad or left stick for X and Y, right stick "
+         "for the third and fourth axes, B, A, Y, X, L, R, L2, R2, Select, Start for buttons 1 to 10, D-pad for a hat. "
+         "Default: two 2-button joysticks, as standalone PCem.",
+         NULL, "system", {{NULL, NULL}}, NULL},
         {"pcem_mem", "Memory", NULL, "The memory, within what the model takes.", NULL, "system",
          {{"1", "1 MB"}, {"2", "2 MB"}, {"4", "4 MB"}, {"8", "8 MB"}, {"16", "16 MB"}, {"32", "32 MB"}, {"64", "64 MB"},
           {"128", "128 MB"}, {"256", "256 MB"}, {NULL, NULL}},
@@ -652,6 +699,45 @@ static void lr_fill_cpu_manus(struct retro_core_option_v2_definition *def) {
                 def->values[i + 1].label = lr_manu_names[i];
         }
         def->values[n + 1].value = NULL;
+}
+
+static char lr_joystick_values[JOYSTICK_MAX][8];
+
+static void lr_fill_joysticks(struct retro_core_option_v2_definition *def) {
+        int c, n = 1;
+        def->values[0].value = "none";
+        def->values[0].label = "None";
+        for (c = 0; c < JOYSTICK_MAX && n < LR_MAX_VALUES - 1 && joystick_get_name(c); c++) {
+                snprintf(lr_joystick_values[c], 8, "%d", c);
+                def->values[n].value = lr_joystick_values[c];
+                def->values[n].label = joystick_get_name(c);
+                n++;
+        }
+        def->values[n].value = NULL;
+        def->default_value = n > 1 ? def->values[1].value : "none";
+}
+
+/* [Joysticks] for the type chosen: joystick n on RetroPad n, its axes,
+ * buttons and hats on the pad's in order */
+static void lr_write_joysticks(FILE *f, const char *v) {
+        int type, c, d;
+        if (!v || !strcmp(v, "none"))
+                return;
+        type = atoi(v);
+        if (!joystick_get_name(type))
+                return;
+        fprintf(f, "joystick = %s\n\n[Joysticks]\n", joystick_get_name(type));
+        for (c = 0; c < joystick_get_max_joysticks(type) && c < LR_PADS; c++) {
+                fprintf(f, "joystick_%d_nr = %d\n", c, c + 1);
+                for (d = 0; d < joystick_get_axis_count(type); d++)
+                        fprintf(f, "joystick_%d_axis_%d = %d\n", c, d, d < 4 ? d : 0);
+                for (d = 0; d < joystick_get_button_count(type); d++)
+                        fprintf(f, "joystick_%d_button_%d = %d\n", c, d, d < LR_PAD_BUTTONS ? d : 0);
+                for (d = 0; d < joystick_get_pov_count(type); d++) {
+                        fprintf(f, "joystick_%d_pov_%d_x = %d\n", c, d, (int)(POV_X | 0)); /* as config_set_int writes it */
+                        fprintf(f, "joystick_%d_pov_%d_y = %d\n", c, d, (int)(POV_Y | 0));
+                }
+        }
 }
 
 static int lr_cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
@@ -782,7 +868,9 @@ static void lr_fill_options(void) {
                         lr_fill_host_cdroms(&lr_option_defs[c]);
 #endif
         for (c = 0; lr_option_defs[c].key; c++) {
-                if (!strcmp(lr_option_defs[c].key, "pcem_cpu_manu"))
+                if (!strcmp(lr_option_defs[c].key, "pcem_joystick"))
+                        lr_fill_joysticks(&lr_option_defs[c]);
+                else if (!strcmp(lr_option_defs[c].key, "pcem_cpu_manu"))
                         lr_fill_cpu_manus(&lr_option_defs[c]);
                 else if (!strcmp(lr_option_defs[c].key, "pcem_cpu_speed"))
                         lr_fill_cpu_speeds(&lr_option_defs[c]);
@@ -941,6 +1029,8 @@ static void lr_write_options_config(const char *fn, const char *floppy, const ch
         else if ((v = lr_get_option("pcem_host_cdrom")) && strcmp(v, "none"))
                 lr_write_host_cdrom(f, v);
 #endif
+        /* last: it begins the [Joysticks] section */
+        lr_write_joysticks(f, lr_get_option("pcem_joystick"));
         fclose(f);
 }
 
@@ -1388,6 +1478,7 @@ bool retro_load_game(const struct retro_game_info *game) {
                 return false;
         }
         lr_argv[0] = arg0;
+        lr_set_input_descriptors();
         lr_from_options = !(game && game->path && lr_has_ext(game->path, "cfg"));
         lr_num_images = 0;
         lr_image_index = 0;
