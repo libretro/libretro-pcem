@@ -1220,3 +1220,18 @@ void ide_reset_devices() {
 }
 
 device_t ide_device = {"Standard IDE", DEVICE_AT, ide_init, ide_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the drives' registers and buffers, without their image files
+ * and ATAPI devices (a state of a machine with a CD-ROM drive keeps the
+ * drive's own state) */
+void *ide_state(size_t *size, int *count, const lr_keep_t **keep, int **cur) {
+        static const lr_keep_t k[] = {LR_KEEP(IDE, hdd_file), LR_KEEP(IDE, atapi), LR_KEEP_END};
+        *size = sizeof(IDE);
+        *count = 7;
+        *keep = k;
+        *cur = cur_ide;
+        return ide_drives;
+}
+#endif

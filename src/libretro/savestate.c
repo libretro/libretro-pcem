@@ -37,6 +37,8 @@
 #include "hdd.h"
 #include "x87.h"
 #include "libretro_state.h"
+#include "sound_sb.h"
+#include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
 #define LR_STATE_VERSION 1
@@ -56,6 +58,9 @@ void ali1429_state(uint8_t **regs, int **index);
 void ali1429_state_loaded(void);
 void *fdc_state(size_t *size, const lr_keep_t **keep);
 void pic_updatepending(void);
+void *ide_state(size_t *size, int *count, const lr_keep_t **keep, int **cur);
+extern device_t sb_1_device, sb_15_device, sb_2_device, sb_pro_v1_device, sb_pro_v2_device, sb_16_device;
+extern device_t ide_device;
 
 extern int mem_a20_key, mem_a20_alt;
 extern uint32_t rammask;
@@ -136,17 +141,36 @@ static void *lr_device_priv(device_t *d) {
 
 /* ---------------------------------------------------------------- support */
 
+/* The Sound Blasters the state holds (ISA, not the AWE32, whose EMU8000 it
+ * does not) */
+static device_t *lr_state_sb_devices[] = {&sb_1_device,      &sb_15_device,      &sb_2_device,
+                                          &sb_pro_v1_device, &sb_pro_v2_device, &sb_16_device};
+
+static sb_t *lr_state_sb(void) {
+        unsigned c;
+        for (c = 0; c < sizeof(lr_state_sb_devices) / sizeof(lr_state_sb_devices[0]); c++) {
+                sb_t *sb = (sb_t *)lr_device_priv(lr_state_sb_devices[c]);
+                if (sb)
+                        return sb;
+        }
+        return NULL;
+}
+
 /* The machines whose every device the state holds: Phase 1 is the AMI 486
- * (ALi 1429) with standard VGA, its floppies, no sound card, no hard disk,
- * no network card, and the 386 core (not the 8088/8086 one) */
+ * (ALi 1429) with standard VGA, its floppies, a Sound Blaster up to the 16
+ * or none, the standard IDE controller or none, no network card, and the 386
+ * core (not the 8088/8086 one) */
 int lr_state_supported(void) {
         if (!models[model] || romset != ROM_AMI486)
                 return 0;
         if (strcmp(video_get_internal_name(video_old_to_new(gfxcard)), "vga"))
                 return 0;
-        if (sound_card_current || GUS || SSI2001 || GAMEBLASTER || voodoo_enabled)
+        if (GUS || SSI2001 || GAMEBLASTER || voodoo_enabled)
                 return 0;
-        if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none")) /* empty when the .cfg names none */
+        if (sound_card_current && !lr_state_sb())
+                return 0;
+        /* empty when the .cfg names none */
+        if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
                 return 0;
         if (!lr_device_priv(&vga_device))
                 return 0;
@@ -362,6 +386,38 @@ static void ss_video(lr_ss_t *s) {
                 lr_svga_loaded(svga);
 }
 
+static void ss_ide(lr_ss_t *s) {
+        size_t size;
+        int count, c, *cur;
+        const lr_keep_t *keep;
+        uint8_t *drives = (uint8_t *)ide_state(&size, &count, &keep, &cur);
+        ss_tag(s, "IDE");
+        for (c = 0; c < count; c++)
+                ss_struct(s, drives + c * size, size, keep);
+        ss_raw(s, cur, 2 * sizeof(int));
+}
+
+static void ss_sound(lr_ss_t *s) {
+        static const lr_keep_t keep[] = {LR_KEEP(sb_t, opl.timers),       LR_KEEP(sb_t, dsp.parent),
+                                         LR_KEEP(sb_t, dsp.output_timer), LR_KEEP(sb_t, dsp.input_timer),
+                                         LR_KEEP(sb_t, dsp.wb_timer),     LR_KEEP(sb_t, emu8k),
+                                         LR_KEEP_END};
+        sb_t *sb = lr_state_sb();
+        opl_state_t opl[2];
+        int c;
+        ss_tag(s, "SND");
+        if (!sb)
+                return;
+        ss_struct(s, sb, sizeof(*sb), keep);
+        for (c = 0; c < 2; c++) {
+                if (!s->load)
+                        opl_state_save(c, &opl[c]);
+                SS(s, opl[c]);
+                if (s->load && s->buf && s->ok)
+                        opl_state_load(c, &opl[c]);
+        }
+}
+
 /* --------------------------------------------------------------- the state */
 
 static int lr_state_run(lr_ss_t *s) {
@@ -370,6 +426,8 @@ static int lr_state_run(lr_ss_t *s) {
         ss_memory(s);
         ss_chipset(s);
         ss_video(s);
+        ss_ide(s);
+        ss_sound(s);
         ss_timers(s);
         ss_tag(s, "END");
         return s->ok;
