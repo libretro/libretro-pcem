@@ -68,6 +68,38 @@ typedef char **GStrv;
 #define G_BYTE_ORDER G_LITTLE_ENDIAN
 #endif
 
+#if UINTPTR_MAX == 0xffffffffu
+#define GLIB_SIZEOF_VOID_P 4
+#else
+#define GLIB_SIZEOF_VOID_P 8
+#endif
+
+#ifndef MIN
+#define MIN(a, b) (((a) < (b)) ? (a) : (b))
+#endif
+#ifndef MAX
+#define MAX(a, b) (((a) > (b)) ? (a) : (b))
+#endif
+
+/* Big-endian conversions (the stream helpers) */
+static inline guint16 g_shim_bswap16(guint16 v) { return (guint16)((v >> 8) | (v << 8)); }
+static inline guint32 g_shim_bswap32(guint32 v) {
+        return (v >> 24) | ((v >> 8) & 0xff00) | ((v << 8) & 0xff0000) | (v << 24);
+}
+#if G_BYTE_ORDER == G_BIG_ENDIAN
+#define GUINT16_TO_BE(v) ((guint16)(v))
+#define GUINT32_TO_BE(v) ((guint32)(v))
+#else
+#define GUINT16_TO_BE(v) g_shim_bswap16((guint16)(v))
+#define GUINT32_TO_BE(v) g_shim_bswap32((guint32)(v))
+#endif
+#define GUINT16_FROM_BE(v) GUINT16_TO_BE(v)
+#define GUINT32_FROM_BE(v) GUINT32_TO_BE(v)
+#define GINT16_TO_BE(v) ((gint16)GUINT16_TO_BE((guint16)(v)))
+#define GINT32_TO_BE(v) ((gint32)GUINT32_TO_BE((guint32)(v)))
+#define GINT16_FROM_BE(v) GINT16_TO_BE(v)
+#define GINT32_FROM_BE(v) GINT32_TO_BE(v)
+
 /* Compiler helpers */
 #if defined(__GNUC__) || defined(__clang__)
 #define G_LIKELY(x) __builtin_expect(!!(x), 1)
