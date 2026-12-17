@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(HAVE_LIBNX)
 #include <sys/time.h>
 #endif
 #include "thread.h"
