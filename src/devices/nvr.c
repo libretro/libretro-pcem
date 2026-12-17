@@ -18,6 +18,11 @@
 int oldromset;
 int nvrmask = 63;
 uint8_t nvrram[128];
+#ifdef __LIBRETRO__
+/* the machine's CMOS came from no file of its own (a default or none): the
+ * libretro core then fills in what it knows of the machine */
+int nvr_not_own;
+#endif
 int nvraddr;
 
 int nvr_dosave = 0;
@@ -45,6 +50,9 @@ FILE *nvrfopen(char *fn, char *mode) {
                 return f;
 
         if (mode[0] == 'r') {
+#ifdef __LIBRETRO__
+                nvr_not_own = 1;
+#endif
                 snprintf(s, 512, "%s%s", nvr_default_path, fn);
                 return fopen(s, mode);
         } else {
@@ -233,6 +241,9 @@ uint8_t readnvr(uint16_t addr, void *p) {
 void loadnvr() {
         FILE *f;
 
+#ifdef __LIBRETRO__
+        nvr_not_own = 0;
+#endif
         nvrmask = 63;
         oldromset = romset;
         switch (romset) {
@@ -522,6 +533,9 @@ void loadnvr() {
                 return;
         }
         if (!f) {
+#ifdef __LIBRETRO__
+                nvr_not_own = 1;
+#endif
                 memset(nvrram, 0xFF, 128);
 
                 nvrram[RTC_REGA] = 6;
