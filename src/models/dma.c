@@ -716,3 +716,15 @@ static void dma_ps2_run(int channel) {
                 break;
         }
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the controllers' registers */
+void dma_state_regs(uint8_t **regs, uint8_t **regs16, uint8_t **pages, uint8_t **m, uint8_t **stat, uint8_t **stat_rq) {
+        *regs = dmaregs;
+        *regs16 = dma16regs;
+        *pages = dmapages;
+        *m = &dma_m;
+        *stat = &dma_stat;
+        *stat_rq = &dma_stat_rq;
+}
+#endif

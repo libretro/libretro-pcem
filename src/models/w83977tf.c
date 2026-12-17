@@ -5,6 +5,9 @@
 #include "lpt.h"
 #include "serial.h"
 #include "w83977tf.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct winbond_t {
         int cur_reg;
@@ -179,3 +182,22 @@ void w83977tf_init(uint16_t base, uint8_t key) {
         winbond_global.unlock_key = key;
         io_sethandler(base, 0x0002, winbond_read_3fx, NULL, NULL, winbond_write_3fx, NULL, NULL, &winbond_global);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load maps the FDC, the serial and the
+ * parallel ports from them, as a write of each one's enable register */
+static void w83977tf_state_loaded(void *p) {
+        static const int devs[] = {DEV_FDC, DEV_COM1, DEV_COM2, DEV_LPT};
+        int dev = winbond_global.cur_device, c;
+        for (c = 0; c < 4; c++) {
+                winbond_global.cur_device = devs[c];
+                winbond_write_reg(&winbond_global, REG_ENABLE, winbond_global.dev[devs[c]].enable);
+        }
+        winbond_global.cur_device = dev;
+}
+void w83977tf_state(lr_dev_state_t *st) {
+        st->p = &winbond_global;
+        st->size = sizeof(winbond_global);
+        st->loaded = w83977tf_state_loaded;
+}
+#endif

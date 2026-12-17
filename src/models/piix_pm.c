@@ -421,3 +421,20 @@ void piix_pm_init(piix_t *piix) {
 
         io_sethandler(0x00b2, 0x0002, piix4_apm_read, NULL, NULL, piix4_apm_write, NULL, NULL, piix);
 }
+
+#ifdef __LIBRETRO__
+/* Save states (PIIX4): the power management and SMBus ports and device 13's
+ * are taken away from their live bases before a load, then mapped from the
+ * loaded registers */
+void piix_pm_state_preload(piix_t *piix) {
+        pm_clear_io(piix);
+        if (piix->pm.dev13_enable)
+                io_removehandler(piix->pm.dev13_base, piix->pm.dev13_size, dev13_read, NULL, NULL, dev13_write, NULL, NULL, piix);
+        piix->pm.dev13_enable = 0;
+}
+void piix_pm_state_loaded(piix_t *piix) {
+        pm_set_io(piix);
+        piix->pm.dev13_enable = 0;
+        dev13_recalc(piix);
+}
+#endif

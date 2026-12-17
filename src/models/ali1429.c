@@ -64,3 +64,12 @@ uint8_t ali1429_read(uint16_t port, void *priv) {
 void ali1429_reset() { memset(ali1429_regs, 0xff, 256); }
 
 void ali1429_init() { io_sethandler(0x0022, 0x0002, ali1429_read, NULL, NULL, ali1429_write, NULL, NULL, NULL); }
+
+#ifdef __LIBRETRO__
+/* Save states: the chipset's registers, and its shadow RAM set again */
+void ali1429_state(uint8_t **regs, int **index) {
+        *regs = ali1429_regs;
+        *index = &ali1429_index;
+}
+void ali1429_state_loaded(void) { ali1429_recalc(); }
+#endif

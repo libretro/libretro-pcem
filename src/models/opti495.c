@@ -4,6 +4,9 @@
 #include "cpu.h"
 #include "io.h"
 #include "mem.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t optiregs[0x10];
 static int optireg;
@@ -300,3 +303,14 @@ Note:	the block address is forced to be a multiple of the block size by
 SeeAlso: #P0178,#P0187
 
 */
+
+#ifdef __LIBRETRO__
+/* Save states: the registers (the shadow RAM and the cache come back with
+ * the memory states and the CPU) */
+void opti495_state(lr_dev_state_t *st) {
+        st->buf[0] = optiregs;
+        st->buf_len[0] = sizeof(optiregs);
+        st->buf[1] = &optireg;
+        st->buf_len[1] = sizeof(optireg);
+}
+#endif

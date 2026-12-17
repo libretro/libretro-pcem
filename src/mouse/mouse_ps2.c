@@ -246,3 +246,9 @@ void mouse_ps2_close(void *p) {
 mouse_t mouse_ps2_2_button = {"2-button mouse (PS/2)", mouse_ps2_init, mouse_ps2_close, mouse_ps2_poll, MOUSE_TYPE_PS2};
 mouse_t mouse_intellimouse = {"Microsoft Intellimouse (PS/2)", mouse_intellimouse_init, mouse_ps2_close, mouse_ps2_poll,
                               MOUSE_TYPE_PS2 | MOUSE_TYPE_3BUTTON};
+
+#ifdef __LIBRETRO__
+/* Save states: the PS/2 mouse (no pointers in it) */
+void *mouse_ps2_state_init(int intellimouse) { return intellimouse ? (void *)mouse_intellimouse_init : (void *)mouse_ps2_init; }
+size_t mouse_ps2_state(void) { return sizeof(mouse_ps2_t); }
+#endif

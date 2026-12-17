@@ -54,9 +54,17 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 - Mouse: the frontend's mouse, as the mouse the configuration names (a serial Microsoft mouse by default).
 - Joysticks: the core option Joystick chooses the gameport's joysticks, as standalone PCem's (two 2-button joysticks by default, 4-, 6- and 8-button ones, CH Flightstick Pro, Microsoft SideWinder Pad, Thrustmaster FCS, or none). Joystick n is RetroPad n: D-pad or left stick for X and Y, right stick for the third and fourth axes, B, A, Y, X, L, R, L2, R2, Select, Start for buttons 1 to 10, D-pad for a hat. A `.cfg` keeps its own joysticks.
 
-## Not supported yet
+## Save states
 
-Save states.
+Save states (and so rewind, run-ahead and netplay) work on these machines; on any other the core reports none, rather than a state that would not load back:
+
+- Boards: IBM AT, IBM XT Model 286, Compaq Portable II, Bull Micral 45, Tulip AT Compact, Epson PC AX, AX2e and AX3, AMI 286 clone and DTK 386SX clone (C&T NEAT), AMI 386DX clone and MR 386DX clone (OPTi 495), AMI 486 clone and AMI WinBIOS 486 (ALi 1429), Intel Advanced/EV and Advanced/ZP, Itautec Infoway Multimidia and Packard Bell PB570 (430FX), ASUS P/I-P55TVP4 (430VX), ASUS P/I-P55T2P4 (430HX), Epox P55-VA and Shuttle HOT-557 (430VX), Intel VS440FX (440FX), Gigabyte GA-686BX (440BX).
+- Graphics cards: VGA, Tseng ET4000AX, S3 Vision864 (Paradise Bahamas 64), Trio32 and Trio64 (Phoenix, Number Nine 9FX), ViRGE and ViRGE/DX, Cirrus Logic GD5428, GD5429, GD5430 and GD5434 (also the PB570's).
+- Sound: none, or a Sound Blaster from the 1.0 to the 16 (not the AWE32, the Gravis UltraSound, the Game Blaster or the SSI-2001); no 3dfx Voodoo.
+- Disks: floppy drives, IDE hard disks and CD-ROM drives (the standard IDE controller, or the board's).
+- A serial Microsoft or a PS/2 mouse, no network card, and the 386 or later CPU emulation (not the 8088/8086 one of the XT class).
+
+A state holds the machine's whole RAM and video memory, so with much memory states are large. It is made for the machine and the configuration it was saved on: one of another model, memory size, CPU or card is refused. Disk images are not in it, they stay as they are on disk; a state loaded after the guest wrote to a disk may not match what is on it.
 
 ## License
 

@@ -1284,3 +1284,14 @@ void fdc_set_dskchg_activelow() { fdc.dskchg_activelow = 1; }
 void fdc_3f1_enable(int enable) { fdc.enable_3f1 = enable; }
 
 void fdc_set_ps1() { fdc.ps1 = 1; }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller, without its timers */
+void *fdc_state(size_t *size, const lr_keep_t **keep) {
+        static const lr_keep_t k[] = {LR_KEEP(FDC, watchdog_timer), LR_KEEP(FDC, timer), LR_KEEP_END};
+        *size = sizeof(fdc);
+        *keep = k;
+        return &fdc;
+}
+#endif

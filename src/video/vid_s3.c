@@ -12,6 +12,9 @@
 #include "vid_svga.h"
 #include "vid_svga_render.h"
 #include "vid_sdac_ramdac.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 enum { S3_VISION864, S3_TRIO32, S3_TRIO64 };
 
@@ -3140,3 +3143,52 @@ device_t s3_phoenix_trio64_device = {"Phoenix S3 Trio64",
                                      s3_force_redraw,
                                      s3_add_status_info,
                                      s3_phoenix_trio64_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its video memory. The accelerator's FIFO thread is
+ * let finish first, so the FIFO is empty: its entries and indices stay as
+ * they are. A load maps the card's ports, memory windows and BIOS again
+ * from its PCI registers and CRTC. */
+void svga_state_loaded(svga_t *svga);
+static void s3_state_idle(void *p) {
+        s3_t *s3 = (s3_t *)p;
+        while (!FIFO_EMPTY || s3->blitter_busy) {
+                wake_fifo_thread(s3);
+                thread_wait_event(s3->fifo_not_full_event, 1);
+        }
+}
+static void s3_state_loaded(void *p) {
+        s3_t *s3 = (s3_t *)p;
+        svga_state_loaded(&s3->svga);
+        if (PCI) {
+                s3_pci_write(0, PCI_REG_COMMAND, s3->pci_regs[PCI_REG_COMMAND], s3);
+                s3_pci_write(0, 0x30, s3->pci_regs[0x30], s3);
+        }
+        s3_updatemapping(s3);
+        s3_update_irqs(s3);
+}
+void s3_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(s3_t, linear_mapping),
+                                         LR_KEEP(s3_t, mmio_mapping),
+                                         LR_KEEP(s3_t, bios_rom),
+                                         LR_KEEP_SVGA(s3_t, svga),
+                                         LR_KEEP(s3_t, getclock),
+                                         LR_KEEP(s3_t, getclock_p),
+                                         LR_KEEP(s3_t, fifo),
+                                         LR_KEEP(s3_t, fifo_read_idx),
+                                         LR_KEEP(s3_t, fifo_write_idx),
+                                         LR_KEEP(s3_t, fifo_thread),
+                                         LR_KEEP(s3_t, wake_fifo_thread),
+                                         LR_KEEP(s3_t, fifo_not_full_event),
+                                         LR_KEEP(s3_t, blitter_busy),
+                                         LR_KEEP_END};
+        s3_t *s3 = (s3_t *)p;
+        st->p = p;
+        st->size = sizeof(s3_t);
+        st->keep = keep;
+        st->buf[0] = s3->svga.vram;
+        st->buf_len[0] = s3->vram_mask + 1; /* vram_max may be past it, as open bus */
+        st->idle = s3_state_idle;
+        st->loaded = s3_state_loaded;
+}
+#endif

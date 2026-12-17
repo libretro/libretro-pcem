@@ -5,6 +5,9 @@
 #include "serial.h"
 
 #include "pc87306.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct pc87306_t {
         int first_read;
@@ -198,3 +201,22 @@ void pc87306_init(uint16_t port) {
                 0xff; // this is a mask only, output will be defined by zappa_brdconfig and endeavor_brdconfig in intel.c
         io_sethandler(0x0078, 0x0002, pc87306_gpio_read, NULL, NULL, pc87306_gpio_write, NULL, NULL, &pc87306_global);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers. A load takes the GPIO ports away from their
+ * live base, then writes the current register again, which maps the FDC,
+ * the serial and parallel ports and the GPIO ports from the registers. */
+static void pc87306_state_preload(void *p) {
+        io_removehandler(pc87306_global.regs[REG_GPBA] << 2, 0x0002, pc87306_gpio_read, NULL, NULL, pc87306_gpio_write, NULL,
+                         NULL, &pc87306_global);
+}
+static void pc87306_state_loaded(void *p) {
+        pc87306_write(1, pc87306_global.regs[pc87306_global.cur_addr], &pc87306_global);
+}
+void pc87306_state(lr_dev_state_t *st) {
+        st->p = &pc87306_global;
+        st->size = sizeof(pc87306_global);
+        st->preload = pc87306_state_preload;
+        st->loaded = pc87306_state_loaded;
+}
+#endif

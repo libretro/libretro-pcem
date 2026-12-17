@@ -337,3 +337,32 @@ void piix4_init(int card, int pci_a, int pci_b, int pci_c, int pci_d, void (*nb_
         io_sethandler(0x0092, 0x0001, piix_92_read, NULL, NULL, piix_92_write, NULL, NULL, NULL);
         piix_pm_init(&piix);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the southbridge and its IDE function; a load sets the bus
+ * master's I/O base, the IDE channels and the PCI IRQ routing again from
+ * the registers, as their writes do */
+void piix_state(void **p, size_t *size, uint8_t **card, uint8_t **card_ide, void **bm, size_t *bm_size, uint8_t **rc) {
+        *p = &piix;
+        *size = sizeof(piix);
+        *card = card_piix;
+        *card_ide = card_piix_ide;
+        *bm = piix_busmaster;
+        *bm_size = sizeof(piix_busmaster);
+        *rc = &piix_rc;
+}
+void piix_pm_state_preload(piix_t *piix);
+void piix_pm_state_loaded(piix_t *piix);
+void piix_state_preload(void) {
+        if (piix.type == TYPE_PIIX4)
+                piix_pm_state_preload(&piix);
+}
+void piix_state_loaded(void) {
+        int c;
+        piix_write(1, 0x04, card_piix_ide[0x04], NULL);
+        for (c = 0x60; c <= 0x63; c++)
+                piix_write(0, c, card_piix[c], NULL);
+        if (piix.type == TYPE_PIIX4)
+                piix_pm_state_loaded(&piix);
+}
+#endif

@@ -201,3 +201,9 @@ void i430lx_init() {
         smram_enable = i430lx_smram_enable;
         smram_disable = i430lx_smram_disable;
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration registers (the PAM shadow RAM settings come
+ * back with the memory states, mem_state_loaded()) */
+uint8_t *i430lx_state(void) { return card_i430lx; }
+#endif

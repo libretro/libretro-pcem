@@ -204,3 +204,20 @@ int pci_add(uint8_t (*read)(int func, int addr, void *priv), void (*write)(int f
                 warning("Failed to initialise PCI device due to insufficient available slots");
         return -1;
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration address and the IRQ routing */
+void pci_state(int **routing, int **active, int **irqs, int **regs) {
+        static int *r[6];
+        r[0] = &pci_index;
+        r[1] = &pci_func;
+        r[2] = &pci_card;
+        r[3] = &pci_bus;
+        r[4] = &pci_enable;
+        r[5] = &pci_key;
+        *routing = pci_irq_routing;
+        *active = pci_irq_active;
+        *irqs = pci_irqs;
+        *regs = (int *)r;
+}
+#endif

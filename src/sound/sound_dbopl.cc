@@ -1,3 +1,4 @@
+#include <string.h>
 #include "dosbox/dbopl.h"
 #include "dosbox/nukedopl.h"
 #include "sound_dbopl.h"
@@ -15,6 +16,9 @@ static struct {
 
         void (*timer_callback)(void *param, int timer, int64_t period);
         void *timer_param;
+#ifdef __LIBRETRO__
+        uint8_t regs[512]; /*every register as last written, for save states*/
+#endif
 } opl[2];
 
 enum { STATUS_TIMER_1 = 0x40, STATUS_TIMER_2 = 0x20, STATUS_TIMER_ALL = 0x80 };
@@ -71,6 +75,9 @@ void opl_write(int nr, uint16_t addr, uint8_t val) {
                 else
                         opl[nr].addr = (int)OPL3_WriteAddr(&opl[nr].opl3chip, addr, val) & 0x1ff;
         } else {
+#ifdef __LIBRETRO__
+                opl[nr].regs[opl[nr].addr & 0x1ff] = val;
+#endif
                 if (!opl[nr].is_opl3 || !opl[nr].opl_emu)
                         opl[nr].chip.WriteReg(opl[nr].addr, val);
                 else
@@ -173,3 +180,59 @@ void opl3_update(int nr, int16_t *buffer, int samples) {
 
         #undef chunk_size
 }
+
+#ifdef __LIBRETRO__
+/* Save states. Neither emulator's chip can be saved as it is (both are full
+ * of pointers into themselves and into tables), so a state holds the
+ * registers as last written: a load resets the chip and writes them again,
+ * the OPL3 mode first and the key-on registers last. Notes playing then start
+ * their envelopes again. */
+void opl_state_save(int nr, opl_state_t *st) {
+        memcpy(st->regs, opl[nr].regs, sizeof(st->regs));
+        st->addr = opl[nr].addr;
+        st->timer[0] = opl[nr].timer[0];
+        st->timer[1] = opl[nr].timer[1];
+        st->timer_ctrl = opl[nr].timer_ctrl;
+        st->status_mask = opl[nr].status_mask;
+        st->status = opl[nr].status;
+}
+
+static void opl_state_write(int nr, int reg, uint8_t val) {
+        if (!opl[nr].is_opl3 || !opl[nr].opl_emu)
+                opl[nr].chip.WriteReg(reg, val);
+        else
+                OPL3_WriteReg(&opl[nr].opl3chip, reg, val);
+}
+
+void opl_state_load(int nr, const opl_state_t *st) {
+        int r, bank, banks = opl[nr].is_opl3 ? 2 : 1;
+
+        if (!opl[nr].is_opl3 || !opl[nr].opl_emu)
+                opl[nr].chip.Setup(48000, opl[nr].is_opl3);
+        else
+                OPL3_Reset(&opl[nr].opl3chip, 48000);
+        memcpy(opl[nr].regs, st->regs, sizeof(opl[nr].regs));
+        if (opl[nr].is_opl3) {
+                opl_state_write(nr, 0x105, opl[nr].regs[0x105]);
+                opl_state_write(nr, 0x104, opl[nr].regs[0x104]);
+        }
+        for (bank = 0; bank < banks; bank++)
+                for (r = 0x01; r < 0x100; r++) {
+                        int reg = (bank << 8) | r;
+                        if (r >= 0x02 && r <= 0x04)
+                                continue; /*the timers: below*/
+                        if (reg == 0x104 || reg == 0x105 || (r >= 0xb0 && r <= 0xb8))
+                                continue;
+                        opl_state_write(nr, reg, opl[nr].regs[reg]);
+                }
+        for (bank = 0; bank < banks; bank++)
+                for (r = 0xb0; r <= 0xb8; r++)
+                        opl_state_write(nr, (bank << 8) | r, opl[nr].regs[(bank << 8) | r]);
+        opl[nr].addr = st->addr;
+        opl[nr].timer[0] = st->timer[0];
+        opl[nr].timer[1] = st->timer[1];
+        opl[nr].timer_ctrl = st->timer_ctrl;
+        opl[nr].status_mask = st->status_mask;
+        opl[nr].status = st->status;
+}
+#endif

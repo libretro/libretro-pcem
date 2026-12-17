@@ -60,3 +60,11 @@ int mouse_get_from_name(char *s) {
 }
 
 int mouse_get_type(int mouse) { return mouse_get(mouse)->type; }
+
+#ifdef __LIBRETRO__
+/* Save states: the mouse the machine has, and which one it is */
+void *mouse_state(void **init) {
+        *init = cur_mouse ? (void *)cur_mouse->init : NULL;
+        return mouse_p;
+}
+#endif

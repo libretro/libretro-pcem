@@ -1673,9 +1673,26 @@ void retro_run(void) {
         }
 }
 
-size_t retro_serialize_size(void) { return 0; }
-bool retro_serialize(void *data, size_t size) { return false; }
-bool retro_unserialize(const void *data, size_t size) { return false; }
+/* Save states (savestate.c): only for the machines whose every device the
+ * state holds; for the others the size is 0 and RetroArch offers none. The
+ * blitter thread is idle while a state is made or loaded. */
+size_t lr_state_size(void);
+int lr_state_save(void *data, size_t size);
+int lr_state_load(const void *data, size_t size);
+
+size_t retro_serialize_size(void) { return lr_started ? lr_state_size() : 0; }
+bool retro_serialize(void *data, size_t size) {
+        if (!lr_started)
+                return false;
+        video_wait_for_blit();
+        return lr_state_save(data, size) != 0;
+}
+bool retro_unserialize(const void *data, size_t size) {
+        if (!lr_started)
+                return false;
+        video_wait_for_blit();
+        return lr_state_load(data, size) != 0;
+}
 void retro_cheat_reset(void) {}
 void retro_cheat_set(unsigned index, bool enabled, const char *code) {}
 unsigned retro_get_region(void) { return RETRO_REGION_NTSC; }

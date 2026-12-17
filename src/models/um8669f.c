@@ -28,6 +28,9 @@ PnP registers :
 #include "lpt.h"
 #include "serial.h"
 #include "um8669f.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct um8669f_t {
         int locked;
@@ -189,3 +192,28 @@ void um8669f_init() {
 
         io_sethandler(0x0108, 0x0002, um8669f_read, NULL, NULL, um8669f_write, NULL, NULL, &um8669f_global);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load maps the PnP ports, the FDC, the serial
+ * and the parallel ports from them, as their writes do */
+static void um8669f_state_loaded(void *p) {
+        static const int devs[] = {DEV_FDC, DEV_COM1, DEV_COM2, DEV_LPT1};
+        um8669f_t *u = &um8669f_global;
+        int locked = u->locked, reg = u->cur_reg, dev = u->cur_device, c;
+        u->locked = 0;
+        um8669f_write(0x109, u->regs_108[u->cur_reg_108], u);
+        u->locked = locked;
+        for (c = 0; c < 4; c++) {
+                u->cur_device = devs[c];
+                u->cur_reg = REG_ENABLE;
+                um8669f_pnp_write(0xa79, u->dev[devs[c]].enable, u);
+        }
+        u->cur_reg = reg;
+        u->cur_device = dev;
+}
+void um8669f_state(lr_dev_state_t *st) {
+        st->p = &um8669f_global;
+        st->size = sizeof(um8669f_global);
+        st->loaded = um8669f_state_loaded;
+}
+#endif

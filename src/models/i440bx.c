@@ -8,6 +8,9 @@
 #include "x86.h"
 
 #include "i440bx.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t card_i440bx[256];
 
@@ -190,3 +193,9 @@ void i440bx_reset() {
         i440bx_write(0, 0x5e, 0x0, NULL);
         i440bx_write(0, 0x5f, 0x0, NULL);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration registers (the PAM shadow RAM settings come
+ * back with the memory states) */
+uint8_t *i440bx_state(void) { return card_i440bx; }
+#endif

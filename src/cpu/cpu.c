@@ -2086,3 +2086,23 @@ void cpu_set_nonturbo_divider(int divider) {
                 cpu_set_turbo(0);
         }
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the MSRs and the Cyrix configuration registers */
+void *cpu_state_msr(size_t *size) {
+        *size = sizeof(msr);
+        return &msr;
+}
+void cpu_state_cyrix(uint8_t **regs, int **addr) {
+        static uint8_t *r[7];
+        r[0] = &ccr0;
+        r[1] = &ccr1;
+        r[2] = &ccr2;
+        r[3] = &ccr3;
+        r[4] = &ccr4;
+        r[5] = &ccr5;
+        r[6] = &ccr6;
+        *regs = (uint8_t *)r;
+        *addr = &cyrix_addr;
+}
+#endif
