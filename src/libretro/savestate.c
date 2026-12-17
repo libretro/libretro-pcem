@@ -37,6 +37,9 @@
 #include "hdd.h"
 #include "x87.h"
 #include "libretro_state.h"
+#include "sound_emu8k.h"
+#include "sound_mpu401_uart.h"
+#include "sound_opl.h"
 #include "sound_sb.h"
 #include "sound_dbopl.h"
 
