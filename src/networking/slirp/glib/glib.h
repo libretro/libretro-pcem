@@ -20,11 +20,15 @@
 /* GLib's headers bring in <signal.h>, which libslirp's fork_exec relies on */
 #include <signal.h>
 #else
-/* and on Windows the CRT's open, read, lseek and close, for the TFTP server:
- * MXE's MinGW with GCC 16 declares only the _-prefixed ones, and GCC 14 and
- * later stop at an implicit declaration */
-#include <io.h>
+/* and on Windows the CRT's open, read, lseek and close, for the TFTP server.
+ * <io.h> would be PCem's own (includes/private/io.h), which also hides the
+ * CRT's from <unistd.h>, and GCC 14 and later stop at an implicit
+ * declaration: they are declared here */
 #include <fcntl.h>
+int __cdecl _open(const char *name, int flags, ...);
+int __cdecl _read(int fd, void *buf, unsigned int count);
+long __cdecl _lseek(int fd, long offset, int origin);
+int __cdecl _close(int fd);
 #define open(...) _open(__VA_ARGS__)
 #define read(f, b, n) _read(f, b, n)
 #define lseek(f, o, w) _lseek(f, o, w)
