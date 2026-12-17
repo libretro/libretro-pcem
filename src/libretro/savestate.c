@@ -98,12 +98,14 @@ void vga_state(void *p, lr_dev_state_t *st);
 void et4000_state(void *p, lr_dev_state_t *st);
 void s3_state(void *p, lr_dev_state_t *st);
 void gd5429_state(void *p, lr_dev_state_t *st);
+void s3_virge_state(void *p, lr_dev_state_t *st);
 void intel_flash_state(void *p, lr_dev_state_t *st);
 extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
 extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
 extern device_t intel_flash_bxt_ami_device, intel_flash_bxt_device, intel_flash_bxb_device, intel_flash_28fb200bxt_device,
         intel_flash_28f002bc_device;
 extern device_t gameport_device, gameport_201_device;
+extern device_t s3_virge_device, s3_virge_375_device;
 
 extern int mem_a20_key, mem_a20_alt;
 extern uint32_t rammask;
@@ -211,7 +213,7 @@ static sb_t *lr_state_sb(void) {
 
 /* The machines whose every device the state holds: the boards below, with
  * the devices of lr_state_devices[] (graphics cards: VGA, ET4000AX, S3
- * Vision864 and Trio32/64, Cirrus Logic GD5428 to GD5434; a Sound Blaster up
+ * Vision864, Trio32/64 and ViRGE, ViRGE/DX, Cirrus Logic GD5428 to GD5434; a Sound Blaster up
  * to the 16 or none; IDE or none), a serial Microsoft or PS/2 mouse, no
  * network card, and the 386 core (not the 8088/8086 one) */
 /* the boards, by what they have besides the AT's devices */
@@ -293,6 +295,8 @@ static const struct {
         {&gd5430_pb570_device, gd5429_state},
         {&gd5434_device, gd5429_state},
         {&gd5434_pb520r_device, gd5429_state},
+        {&s3_virge_device, s3_virge_state},
+        {&s3_virge_375_device, s3_virge_state},
         {&intel_flash_bxt_ami_device, intel_flash_state},
         {&intel_flash_bxt_device, intel_flash_state},
         {&intel_flash_bxb_device, intel_flash_state},

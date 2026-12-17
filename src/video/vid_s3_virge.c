@@ -12,6 +12,9 @@
 #include "vid_s3_virge.h"
 #include "vid_svga.h"
 #include "vid_svga_render.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #ifdef MIN
 #undef MIN
@@ -4354,3 +4357,57 @@ device_t s3_virge_375_device = {"S3 ViRGE/DX",          0,
                                 s3_virge_375_available, s3_virge_speed_changed,
                                 s3_virge_force_redraw,  s3_virge_add_status_info,
                                 s3_virge_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its video memory. The FIFO and the 3D render
+ * threads are let finish first, so their queues are empty: the entries and
+ * indices stay as they are. A load maps the ports, the memory windows and
+ * the BIOS again from the PCI registers and the CRTC. */
+void svga_state_loaded(svga_t *svga);
+static void s3_virge_state_idle(void *p) {
+        virge_t *virge = (virge_t *)p;
+        while (!FIFO_EMPTY || virge->virge_busy || !RB_EMPTY || virge->s3d_busy) {
+                wake_fifo_thread(virge);
+                thread_wait_event(virge->fifo_not_full_event, 1);
+        }
+}
+static void s3_virge_state_loaded(void *p) {
+        virge_t *virge = (virge_t *)p;
+        svga_state_loaded(&virge->svga);
+        s3_virge_pci_write(0, PCI_REG_COMMAND, virge->pci_regs[PCI_REG_COMMAND], virge);
+        s3_virge_pci_write(0, 0x30, virge->pci_regs[0x30], virge);
+        s3_virge_updatemapping(virge);
+        s3_virge_update_irqs(virge);
+}
+void s3_virge_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(virge_t, linear_mapping),
+                                         LR_KEEP(virge_t, mmio_mapping),
+                                         LR_KEEP(virge_t, new_mmio_mapping),
+                                         LR_KEEP(virge_t, bios_rom),
+                                         LR_KEEP_SVGA(virge_t, svga),
+                                         LR_KEEP(virge_t, render_thread),
+                                         LR_KEEP(virge_t, wake_render_thread),
+                                         LR_KEEP(virge_t, wake_main_thread),
+                                         LR_KEEP(virge_t, not_full_event),
+                                         LR_KEEP(virge_t, s3d_buffer),
+                                         LR_KEEP(virge_t, s3d_read_idx),
+                                         LR_KEEP(virge_t, s3d_write_idx),
+                                         LR_KEEP(virge_t, s3d_busy),
+                                         LR_KEEP(virge_t, fifo),
+                                         LR_KEEP(virge_t, fifo_read_idx),
+                                         LR_KEEP(virge_t, fifo_write_idx),
+                                         LR_KEEP(virge_t, fifo_thread),
+                                         LR_KEEP(virge_t, wake_fifo_thread),
+                                         LR_KEEP(virge_t, fifo_not_full_event),
+                                         LR_KEEP(virge_t, virge_busy),
+                                         LR_KEEP_END};
+        virge_t *virge = (virge_t *)p;
+        st->p = p;
+        st->size = sizeof(virge_t);
+        st->keep = keep;
+        st->buf[0] = virge->svga.vram;
+        st->buf_len[0] = (size_t)virge->memory_size << 20;
+        st->idle = s3_virge_state_idle;
+        st->loaded = s3_virge_state_loaded;
+}
+#endif
