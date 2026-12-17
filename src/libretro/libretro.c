@@ -180,10 +180,13 @@ VIDEO_BITMAP *create_bitmap(int x, int y) {
 /* No host CD-ROM drives: images only (the ioctl files define these) */
 int cdrom_drive;
 int old_cdrom_drive;
-int ioctl_open(char d) { return 0; }
+/* No host CD-ROM drives: the drive the machine is given in their place is
+ * PCem's empty one. Before, ATAPI was left without a drive, and a machine
+ * with an IDE controller and no CD image crashed when its BIOS probed it. */
+int ioctl_open(char d) { return cdrom_null_open(d); }
 void ioctl_reset() {}
 void ioctl_close() {}
-void ioctl_set_drive(char d) {}
+void ioctl_set_drive(char d) { cdrom_null_open(d); }
 void ioctl_audio_callback(int16_t *output, int len) { memset(output, 0, len * 2); }
 void ioctl_audio_stop() {}
 
