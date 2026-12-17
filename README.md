@@ -33,13 +33,14 @@ Quick Menu > Disc Control changes discs while the machine runs, as the standalon
 
 ## MIDI
 
-MIDI out (the MPU-401 and the Sound Blaster's MIDI port) goes to RetroArch's MIDI output device, Settings > Audio > MIDI > Output, for example a General MIDI synthesizer such as FluidSynth or Munt. With the output Off, MIDI music is silent.
+MIDI out (the MPU-401 and the Sound Blaster's MIDI port) goes to RetroArch's MIDI output device, Settings > Audio > MIDI > Output, for example a General MIDI synthesizer such as FluidSynth or Munt. With the output Off, MIDI music is silent. MIDI in comes from RetroArch's MIDI input device (Settings > Audio > MIDI > Input) to the MPU-401 in UART mode, for a keyboard played into a DOS sequencer; standalone PCem has no MIDI in.
 
 ## Core options
 
 - **Model**: the machine, from those whose ROMs are present.
 - **Graphics Card**: for a model without its own graphics.
 - **Sound Card**, **Memory**, **CPU Recompiler**.
+- **Host CD-ROM Drive**: one of the host's CD-ROM drives as the machine's, on Linux, Windows and macOS (on macOS only drives with a disc are listed), when the content is no CD image. A `.cfg` names its own drive (`cdrom_drive`, and `cdrom_device_path` on Linux), as standalone PCem writes it.
 - **Network Card**: an NE2000 (ISA) or RTL8029AS (PCI) on the host's network through NAT, as standalone PCem's SLiRP (libslirp 4.7.0, in `src/networking/slirp`, BSD licence): the guest gets 10.2.0.15 by DHCP, with 10.2.0.2 as its gateway and 10.2.0.3 as its DNS server. Not on Switch.
 
 They make the machine when the content is not a `.cfg`. A change takes effect at Restart, which writes the configuration again and builds the machine anew, as standalone PCem does when its settings change.
@@ -52,7 +53,7 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 
 ## Not supported yet
 
-Save states, MIDI in and host CD-ROM drives.
+Save states.
 
 ## License
 

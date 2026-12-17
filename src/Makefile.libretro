@@ -131,9 +131,27 @@ ifeq ($(WITH_DYNAREC),1)
 endif
 SOURCES += $(PCEM_SOURCES)
 
+# The host's CD-ROM drives, through PCem's code for the host, on Linux (not
+# Android), Windows and macOS
+HOST_CDROM_SOURCE :=
+ifneq (,$(findstring linux,$(TRIPLE)))
+   ifeq (,$(findstring android,$(TRIPLE)))
+      HOST_CDROM_SOURCE := $(CORE_DIR)/src/cdrom/cdrom-ioctl-linux.c
+   endif
+else ifneq (,$(findstring mingw,$(TRIPLE)))
+   HOST_CDROM_SOURCE := $(CORE_DIR)/src/cdrom/cdrom-ioctl.c
+else ifeq ($(platform), osx)
+   HOST_CDROM_SOURCE := $(CORE_DIR)/src/cdrom/cdrom-ioctl-osx.c
+   LIBS += -framework IOKit -framework CoreFoundation -lutil
+endif
+ifneq (,$(HOST_CDROM_SOURCE))
+   SOURCES += $(HOST_CDROM_SOURCE) $(CORE_DIR)/src/libretro/host_cdrom.c
+   FEATURE_DEFINES += -DHAVE_HOST_CDROM
+endif
+
 ifeq ($(HAVE_NETWORKING),1)
    SOURCES += $(PCEM_NETWORKING_SOURCES) $(SLIRP_SOURCES)
-   NET_DEFINES := -DUSE_NETWORKING -I$(CORE_DIR)/src/networking
+   FEATURE_DEFINES += -DUSE_NETWORKING -I$(CORE_DIR)/src/networking
    ifneq (,$(findstring win,$(platform)))
       LIBS += -liphlpapi
    else ifneq (,$(filter osx ios-arm64 tvos-arm64,$(platform)))
@@ -166,8 +184,8 @@ ifneq (,$(filter i386% i486% i586% i686%,$(TRIPLE)))
    OPTFLAGS += -msse2
 endif
 
-CFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(NET_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
-CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(NET_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
+CFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(FEATURE_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
+CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(FEATURE_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
 
 OBJECTS := $(patsubst %.cpp,%.o,$(patsubst %.cc,%.o,$(SOURCES:.c=.o)))
 
@@ -183,6 +201,13 @@ endif
 # libslirp's own headers come before PCem's, and its <glib.h> is the stand-in
 SLIRP_OBJECTS := $(SLIRP_SOURCES:.c=.o)
 $(SLIRP_OBJECTS): CFLAGS := -I$(CORE_DIR)/src/networking/slirp -I$(CORE_DIR)/src/networking/slirp/glib -DG_LOG_DOMAIN=\"Slirp\" $(CFLAGS)
+
+# PCem's host CD-ROM code, its functions renamed for the core's wrappers
+# (libretro.c), which keep drive 0 the empty drive
+HOST_CDROM_OBJECT := $(HOST_CDROM_SOURCE:.c=.o)
+$(HOST_CDROM_OBJECT): CFLAGS := $(CFLAGS) -Dioctl_open=host_ioctl_open -Dioctl_reset=host_ioctl_reset \
+	-Dioctl_close=host_ioctl_close -Dioctl_set_drive=host_ioctl_set_drive \
+	-Dioctl_audio_callback=host_ioctl_audio_callback -Dioctl_audio_stop=host_ioctl_audio_stop
 
 %.o: %.c
 	$(CC) -c -o $@ $< $(CFLAGS)
