@@ -6,6 +6,10 @@
  * core writes one from its options (system/pcem/configs/libretro.cfg) and
  * runs it. The emulation runs on the frontend's thread, 10 ms of emulated
  * time per runpc() as in the standalone's main thread.
+ *
+ * Disc images (floppies for drive A:, CD images for the CD-ROM drive) are
+ * swapped through the frontend's disk control, as the standalone's Disc and
+ * CD-ROM menus do; MIDI out goes to the frontend's MIDI device.
  */
 #include <stdarg.h>
 #include <stdbool.h>
@@ -21,6 +25,9 @@
 
 #include "ibm.h"
 #include "cdrom-ioctl.h"
+#include "cdrom-image.h"
+#include "cdrom-null.h"
+#include "ide.h"
 #include "config.h"
 #include "cpu.h"
 #include "device.h"
@@ -592,7 +599,7 @@ static void lr_publish_options(void) {
 }
 
 /* The machine configuration the core writes from its options */
-static void lr_write_options_config(const char *fn, const char *floppy) {
+static void lr_write_options_config(const char *fn, const char *floppy, const char *cd) {
         const char *v;
         FILE *f = fopen(fn, "w");
         if (!f)
@@ -613,8 +620,232 @@ static void lr_write_options_config(const char *fn, const char *floppy) {
 #endif
         if (floppy)
                 fprintf(f, "disc_a = %s\n", floppy);
+        /* the CD-ROM drive is on the secondary IDE channel, PCem's default */
+        if (cd) {
+                fprintf(f, "cdrom_drive = %d\n", CDROM_IMAGE);
+                fprintf(f, "cdrom_path = %s\n", cd);
+        }
         fclose(f);
 }
+
+/* ------------------------------------------------------------------- MIDI */
+
+/* The MPU-401's and the Sound Blaster's MIDI out, to the frontend's MIDI
+ * device (Settings > Audio > MIDI), as the standalone sends it to the host's */
+static struct retro_midi_interface lr_midi;
+static int lr_midi_ok;
+static int lr_started;
+
+void midi_init() {
+        lr_midi_ok = environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_MIDI_INTERFACE, &lr_midi) && lr_midi.write;
+}
+void midi_close() {
+        if (lr_midi_ok && lr_midi.flush)
+                lr_midi.flush();
+}
+void midi_write(uint8_t val) {
+        if (lr_midi_ok && lr_midi.output_enabled && lr_midi.output_enabled())
+                lr_midi.write(val, 0);
+}
+int midi_get_num_devs() { return 1; }
+void midi_get_dev_name(int num, char *s) { strcpy(s, "RetroArch MIDI"); }
+
+/* ------------------------------------------------------------ disc images */
+
+/* One list for both drives: a floppy image goes into drive A:, a CD image
+ * (.iso, .cue) into the CD-ROM drive. The frontend's eject and insert act on
+ * the drive of the selected image, as the standalone's Eject and Load do. */
+#define LR_MAX_IMAGES 64
+#define LR_DRIVE_FLOPPY 0
+#define LR_DRIVE_CD 1
+static char lr_images[LR_MAX_IMAGES][700];
+static unsigned lr_num_images, lr_image_index;
+static bool lr_tray_open;
+static int lr_inserted[2] = {-1, -1}; /* the image in each drive */
+
+static bool lr_has_ext(const char *path, const char *ext) {
+        const char *dot = strrchr(path, '.');
+        return dot && !strcasecmp(dot + 1, ext);
+}
+
+static int lr_image_drive(const char *path) {
+        return (lr_has_ext(path, "iso") || lr_has_ext(path, "cue")) ? LR_DRIVE_CD : LR_DRIVE_FLOPPY;
+}
+
+static void lr_add_image(const char *path) {
+        if (lr_num_images < LR_MAX_IMAGES && path && path[0])
+                snprintf(lr_images[lr_num_images++], sizeof(lr_images[0]), "%s", path);
+}
+
+/* An .m3u lists the images, one per line, relative to the .m3u */
+static void lr_add_m3u(const char *m3u) {
+        char line[700], dir[700], *p;
+        FILE *f = fopen(m3u, "r");
+        if (!f)
+                return;
+        snprintf(dir, sizeof(dir), "%s", m3u);
+        p = strrchr(dir, '/');
+#ifdef _WIN32
+        if (!p || strrchr(dir, '\\') > p)
+                p = strrchr(dir, '\\');
+#endif
+        if (p)
+                p[1] = 0;
+        else
+                dir[0] = 0;
+        while (fgets(line, sizeof(line), f)) {
+                char full[1400];
+                line[strcspn(line, "\r\n")] = 0;
+                if (!line[0] || line[0] == '#')
+                        continue;
+                if (line[0] == '/' || line[0] == '\\' || (line[0] && line[1] == ':'))
+                        lr_add_image(line);
+                else {
+                        snprintf(full, sizeof(full), "%s%s", dir, line);
+                        lr_add_image(full);
+                }
+        }
+        fclose(f);
+}
+
+/* The first image of each kind, which the machine starts with */
+static const char *lr_first_image(int drive) {
+        unsigned i;
+        for (i = 0; i < lr_num_images; i++)
+                if (lr_image_drive(lr_images[i]) == drive)
+                        return lr_images[i];
+        return NULL;
+}
+
+static void lr_eject_drive(int drive) {
+        if (drive == LR_DRIVE_FLOPPY) {
+                disc_close(0);
+        } else if (atapi) {
+                /* as the standalone's CD-ROM > Empty: no drive behind the
+                 * ATAPI interface but the null one, which has no disc */
+                atapi->exit();
+                if (cdrom_drive == CDROM_IMAGE)
+                        image_close();
+                cdrom_drive = -1;
+                cdrom_null_open(cdrom_drive);
+        }
+        lr_inserted[drive] = -1;
+}
+
+static void lr_insert_image(unsigned index) {
+        int drive = lr_image_drive(lr_images[index]);
+        if (lr_inserted[drive] >= 0)
+                lr_eject_drive(drive);
+        if (drive == LR_DRIVE_FLOPPY) {
+                /* PCem keeps a floppy's path in 256 characters */
+                if (strlen(lr_images[index]) >= sizeof(discfns[0])) {
+                        lr_message("PCem: the floppy image's path is too long", 300);
+                        return;
+                }
+                disc_load(0, lr_images[index]);
+                if (!discfns[0][0]) {
+                        lr_message("PCem: the floppy image could not be loaded", 300);
+                        return;
+                }
+        } else {
+                if (atapi)
+                        atapi->exit();
+                if (image_open(lr_images[index])) {
+                        lr_message("PCem: the CD image could not be opened", 300);
+                        cdrom_drive = -1;
+                        cdrom_null_open(cdrom_drive);
+                        return;
+                }
+                cdrom_drive = CDROM_IMAGE;
+        }
+        lr_inserted[drive] = index;
+}
+
+static bool lr_set_eject_state(bool ejected) {
+        int drive;
+        if (!lr_started || lr_tray_open == ejected)
+                return true;
+        lr_tray_open = ejected;
+        if (lr_image_index >= lr_num_images || !lr_images[lr_image_index][0])
+                return true;
+        drive = lr_image_drive(lr_images[lr_image_index]);
+        if (ejected) {
+                if (lr_inserted[drive] >= 0)
+                        lr_eject_drive(drive);
+        } else {
+                lr_insert_image(lr_image_index);
+        }
+        saveconfig(NULL);
+        return true;
+}
+
+static bool lr_get_eject_state(void) { return lr_tray_open; }
+static unsigned lr_get_image_index(void) { return lr_image_index; }
+static unsigned lr_get_num_images(void) { return lr_num_images; }
+
+static bool lr_set_image_index(unsigned index) {
+        if (index > lr_num_images)
+                return false;
+        lr_image_index = index;
+        return true;
+}
+
+static bool lr_replace_image_index(unsigned index, const struct retro_game_info *info) {
+        int d;
+        if (index >= lr_num_images)
+                return false;
+        for (d = 0; d < 2; d++) {
+                if (lr_inserted[d] == (int)index)
+                        lr_eject_drive(d);
+                else if (!info && lr_inserted[d] > (int)index)
+                        lr_inserted[d]--;
+        }
+        if (info && info->path) {
+                snprintf(lr_images[index], sizeof(lr_images[0]), "%s", info->path);
+                return true;
+        }
+        memmove(lr_images[index], lr_images[index + 1], (lr_num_images - index - 1) * sizeof(lr_images[0]));
+        lr_num_images--;
+        if (lr_image_index > index)
+                lr_image_index--;
+        return true;
+}
+
+static bool lr_add_image_index(void) {
+        if (lr_num_images >= LR_MAX_IMAGES)
+                return false;
+        lr_images[lr_num_images++][0] = 0;
+        return true;
+}
+
+static bool lr_get_image_path(unsigned index, char *path, size_t len) {
+        if (index >= lr_num_images || !lr_images[index][0])
+                return false;
+        snprintf(path, len, "%s", lr_images[index]);
+        return true;
+}
+
+static bool lr_get_image_label(unsigned index, char *label, size_t len) {
+        const char *base;
+        if (index >= lr_num_images || !lr_images[index][0])
+                return false;
+        base = strrchr(lr_images[index], '/');
+#ifdef _WIN32
+        if (!base || strrchr(lr_images[index], '\\') > base)
+                base = strrchr(lr_images[index], '\\');
+#endif
+        snprintf(label, len, "%s", base ? base + 1 : lr_images[index]);
+        return true;
+}
+
+static struct retro_disk_control_callback lr_disk_control = {
+        lr_set_eject_state, lr_get_eject_state, lr_get_image_index, lr_set_image_index,
+        lr_get_num_images, lr_replace_image_index, lr_add_image_index};
+
+static struct retro_disk_control_ext_callback lr_disk_control_ext = {
+        lr_set_eject_state, lr_get_eject_state, lr_get_image_index, lr_set_image_index,
+        lr_get_num_images, lr_replace_image_index, lr_add_image_index, NULL,
+        lr_get_image_path, lr_get_image_label};
 
 /* -------------------------------------------------------------- lifecycle */
 
@@ -675,6 +906,13 @@ void retro_set_environment(retro_environment_t cb) {
         if (cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging))
                 log_cb = logging.log;
         cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
+        {
+                unsigned dci_version = 0;
+                if (cb(RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION, &dci_version) && dci_version >= 1)
+                        cb(RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE, &lr_disk_control_ext);
+                else
+                        cb(RETRO_ENVIRONMENT_SET_DISK_CONTROL_INTERFACE, &lr_disk_control);
+        }
 
         if (cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &sys) && sys && !libretro_pcem_path[0]) {
 #ifdef _WIN32
@@ -708,7 +946,7 @@ void retro_get_system_info(struct retro_system_info *info) {
 #else
         info->library_version = "v18";
 #endif
-        info->valid_extensions = "cfg|img|ima|vfd|flp|360|720|1200|1440|2880|fdi";
+        info->valid_extensions = "cfg|img|ima|vfd|flp|360|720|1200|1440|2880|fdi|iso|cue|m3u";
         info->need_fullpath = true;
         info->block_extract = true;
 }
@@ -737,12 +975,6 @@ void retro_deinit(void) {}
 static char *lr_argv[8];
 static char lr_cfg_path[700];
 static int lr_from_options;
-static char lr_floppy[700];
-
-static bool lr_has_ext(const char *path, const char *ext) {
-        const char *dot = strrchr(path, '.');
-        return dot && !strcasecmp(dot + 1, ext);
-}
 
 bool retro_load_game(const struct retro_game_info *game) {
         int argc = 1;
@@ -755,14 +987,19 @@ bool retro_load_game(const struct retro_game_info *game) {
         }
         lr_argv[0] = arg0;
         lr_from_options = !(game && game->path && lr_has_ext(game->path, "cfg"));
+        lr_num_images = 0;
+        lr_image_index = 0;
+        lr_tray_open = false;
+        lr_inserted[0] = lr_inserted[1] = -1;
         if (!lr_from_options) {
                 snprintf(lr_cfg_path, sizeof(lr_cfg_path), "%s", game->path);
         } else {
-                lr_floppy[0] = 0;
-                if (game && game->path)
-                        snprintf(lr_floppy, sizeof(lr_floppy), "%s", game->path);
+                if (game && game->path && lr_has_ext(game->path, "m3u"))
+                        lr_add_m3u(game->path);
+                else if (game && game->path)
+                        lr_add_image(game->path);
                 snprintf(lr_cfg_path, sizeof(lr_cfg_path), "%sconfigs/libretro.cfg", libretro_pcem_path);
-                lr_write_options_config(lr_cfg_path, lr_floppy[0] ? lr_floppy : NULL);
+                lr_write_options_config(lr_cfg_path, lr_first_image(LR_DRIVE_FLOPPY), lr_first_image(LR_DRIVE_CD));
         }
         lr_argv[argc++] = arg_config;
         lr_argv[argc++] = lr_cfg_path;
@@ -801,6 +1038,25 @@ bool retro_load_game(const struct retro_game_info *game) {
         resetpchard();
         midi_init();
 
+        /* The discs the machine started with: those of the content, or of
+         * the .cfg, which the list then begins with; its CD image also when
+         * the .cfg has the drive empty, as a disc ejected last time leaves it */
+        if (!lr_from_options) {
+                if (discfns[0][0])
+                        lr_add_image(discfns[0]);
+                if (image_path[0])
+                        lr_add_image(image_path);
+        }
+        {
+                unsigned i;
+                for (i = 0; i < lr_num_images; i++) {
+                        int d = lr_image_drive(lr_images[i]);
+                        if (lr_inserted[d] < 0 && ((d == LR_DRIVE_FLOPPY && discfns[0][0] && !strcmp(discfns[0], lr_images[i])) ||
+                                                   (d == LR_DRIVE_CD && cdrom_drive == CDROM_IMAGE && !strcmp(image_path, lr_images[i]))))
+                                lr_inserted[d] = i;
+                }
+        }
+
         video_blit_memtoscreen_func = lr_blit_memtoscreen;
         timer_freq = 1000000;
         running = 1;
@@ -835,6 +1091,7 @@ void retro_unload_game(void) {
         mouse_emu_close();
         device_close_all();
         zip_eject();
+        lr_inserted[0] = lr_inserted[1] = -1;
         lr_started = 0;
 }
 
@@ -845,7 +1102,9 @@ void retro_reset(void) {
                 return;
         if (lr_from_options) {
                 savenvr();
-                lr_write_options_config(lr_cfg_path, lr_floppy[0] ? lr_floppy : NULL);
+                /* with the discs that are in the drives now */
+                lr_write_options_config(lr_cfg_path, lr_inserted[0] >= 0 ? lr_images[lr_inserted[0]] : NULL,
+                                        lr_inserted[1] >= 0 ? lr_images[lr_inserted[1]] : NULL);
                 device_close_all();
                 mem_mapping_clear();
                 loadconfig(lr_cfg_path);
@@ -892,6 +1151,8 @@ void retro_run(void) {
         thread_unlock_mutex(lr_frame_mutex);
 
         lr_flush_audio();
+        if (lr_midi_ok && lr_midi.flush)
+                lr_midi.flush();
 
         if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated) {
                 /* System options take effect at Restart (a new config) */

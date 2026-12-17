@@ -23,7 +23,17 @@ Everything goes under RetroArch's system directory, in `pcem/`:
 
 - **A PCem machine configuration (`.cfg`)**, made with standalone PCem: that machine, with its disks, drives, cards and memory. The core options do not change it.
 - **A floppy image** (`.img`, `.ima`, `.vfd`, `.flp`, `.fdi`, …): a machine from the core options, with the image in drive A:.
+- **A CD image** (`.iso`, `.cue`): a machine from the core options, with the image in its CD-ROM drive (on the secondary IDE channel, as PCem has it by default; the model needs an IDE controller).
+- **An `.m3u` playlist** of floppy and CD images, one per line, relative to the playlist: a machine from the core options, with the first floppy in drive A: and the first CD image in the CD-ROM drive.
 - **No content** (Load Core, Start Core): a machine from the core options. Without a disk it boots to its BIOS.
+
+## Changing discs
+
+Quick Menu > Disc Control changes discs while the machine runs, as the standalone's Disc and CD-ROM menus do. The list holds the content's images (an `.m3u`'s, or the floppy and CD image of a `.cfg`), and Load New Disc adds one. Eject and Insert act on the drive of the selected image: a floppy image goes into drive A:, a CD image into the CD-ROM drive. A machine made from the core options keeps the discs that are in its drives at Restart.
+
+## MIDI
+
+MIDI out (the MPU-401 and the Sound Blaster's MIDI port) goes to RetroArch's MIDI output device, Settings > Audio > MIDI > Output, for example a General MIDI synthesizer such as FluidSynth or Munt. With the output Off, MIDI music is silent.
 
 ## Core options
 
@@ -41,7 +51,7 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 
 ## Not supported yet
 
-Save states, networking, MIDI out, host CD-ROM drives (CD images through a `.cfg` work), and changing disks while running.
+Save states, networking, MIDI in and host CD-ROM drives.
 
 ## License
 
