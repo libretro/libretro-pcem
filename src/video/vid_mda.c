@@ -7,6 +7,9 @@
 #include "timer.h"
 #include "video.h"
 #include "vid_mda.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint32_t mdacols[256][2][2];
 
@@ -301,3 +304,17 @@ static device_config_t mda_config[] = {{.name = "display_type",
                                        {.type = -1}};
 
 device_t mda_device = {"MDA", 0, mda_standalone_init, mda_close, NULL, mda_speed_changed, NULL, NULL, mda_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card and its 4 KB */
+static void mda_state_loaded(void *p) { mda_recalctimings((mda_t *)p); }
+void mda_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(mda_t, mapping), LR_KEEP(mda_t, timer), LR_KEEP(mda_t, vram), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(mda_t);
+        st->keep = keep;
+        st->buf[0] = ((mda_t *)p)->vram;
+        st->buf_len[0] = 0x1000;
+        st->loaded = mda_state_loaded;
+}
+#endif

@@ -15,6 +15,9 @@
 
 #include "keyboard.h"
 #include "keyboard_xt.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #define STAT_PARITY 0x80
 #define STAT_RTIMEOUT 0x40
@@ -249,3 +252,22 @@ void keyboard_tandy_init() {
 
         timer_add(&keyboard_xt.send_delay_timer, (void *)keyboard_xt_poll, NULL, 1);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the controller (PPI ports A and B) and its queue */
+void keyboard_xt_state(lr_dev_state_t *st) {
+        static lr_keep_t keep[2];
+        keep[0].off = offsetof(__typeof__(keyboard_xt), send_delay_timer);
+        keep[0].len = sizeof(keyboard_xt.send_delay_timer);
+        keep[1].off = keep[1].len = 0;
+        st->p = &keyboard_xt;
+        st->size = sizeof(keyboard_xt);
+        st->keep = keep;
+        st->buf[0] = key_queue;
+        st->buf_len[0] = sizeof(key_queue);
+        st->buf[1] = &key_queue_start;
+        st->buf_len[1] = sizeof(key_queue_start);
+        st->buf[2] = &key_queue_end;
+        st->buf_len[2] = sizeof(key_queue_end);
+}
+#endif

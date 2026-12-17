@@ -15,6 +15,9 @@
 
 #include <stdio.h>
 #include "ibm.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #include "x86_ops.h"
 #include "codegen.h"
@@ -3994,3 +3997,31 @@ void execx86(int cycs) {
                                 }*/
         }
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the 8088/8086 core's own state besides cpu_state, taken
+ * between two instructions: its prefetch queue, cycle accounting, an
+ * interrupted REP and the interrupt inhibit after a segment load */
+extern int nmi, nmi_auto_clear;
+void cpu_808x_state(lr_raw_fn f, void *ctx) {
+#define X(v) f(ctx, &(v), sizeof(v))
+        X(noint);
+        X(oldds);
+        X(nextcyc);
+        X(memcycs);
+        X(cycdiff);
+        X(fetchcycles);
+        X(fetchclocks);
+        X(prefetchqueue);
+        X(prefetchpc);
+        X(prefetchw);
+        X(tsc_frac);
+        X(takeint);
+        X(firstrepcycle);
+        X(inhlt);
+        X(nmi);
+        X(nmi_auto_clear);
+        X(current_diff);
+#undef X
+}
+#endif
