@@ -40,6 +40,7 @@ MIDI out (the MPU-401 and the Sound Blaster's MIDI port) goes to RetroArch's MID
 - **Model**: the machine, from those whose ROMs are present.
 - **Graphics Card**: for a model without its own graphics.
 - **Sound Card**, **Memory**, **CPU Recompiler**.
+- **Network Card**: an NE2000 (ISA) or RTL8029AS (PCI) on the host's network through NAT, as standalone PCem's SLiRP (libslirp 4.7.0, in `src/networking/slirp`, BSD licence): the guest gets 10.2.0.15 by DHCP, with 10.2.0.2 as its gateway and 10.2.0.3 as its DNS server. Not on Switch.
 
 They make the machine when the content is not a `.cfg`. A change takes effect at Restart, which writes the configuration again and builds the machine anew, as standalone PCem does when its settings change.
 
@@ -51,7 +52,7 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 
 ## Not supported yet
 
-Save states, networking, MIDI in and host CD-ROM drives.
+Save states, MIDI in and host CD-ROM drives.
 
 ## License
 
