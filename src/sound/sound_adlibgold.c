@@ -15,6 +15,9 @@
 #include "nvr.h"
 
 #include "filters.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct adgold_t {
         int adgold_irq_status;
@@ -818,3 +821,16 @@ static device_config_t adgold_config[] = {
         {.type = -1}};
 
 device_t adgold_device = {"AdLib Gold", 0, adgold_init, adgold_close, NULL, NULL, NULL, NULL, adgold_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card (its EEPROM, mixer, MMA and its timers), its OPL3
+ * (chip 0, from its registers); its ports are fixed */
+void adgold_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(adgold_t, adgold_mma_timer), LR_KEEP(adgold_t, opl.timers), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(adgold_t);
+        st->keep = keep;
+        st->opl_n = 1;
+        st->opl_nr[0] = 0;
+}
+#endif

@@ -148,6 +148,9 @@
 #include "sound_opl.h"
 #include "sound_sb.h"
 #include "sound_sb_dsp.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 /*530, 11, 3 - 530=23*/
 /*530, 11, 1 - 530=22*/
@@ -1503,3 +1506,55 @@ device_t azt1605_device = {"Aztech Sound Galaxy Nova 16 Extra (Clinton)",
                            NULL,
                            azt2316a_add_status_info,
                            azt2316a_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its AD1848, and its Sound Blaster Pro part (a
+ * structure of its own: the DSP, the mixer, the MPU-401 and the OPL3, chip
+ * 0, from its registers). The configuration moves the WSS ports, the DSP
+ * and the MPU-401: a load takes them from where the live card has them to
+ * where the loaded one does. The FM and mixer ports stay where the card
+ * was made. */
+static uint16_t azt_state_live_wss, azt_state_live_sb, azt_state_live_mpu;
+static void azt2316a_state_preload(void *p) {
+        azt2316a_t *azt2316a = (azt2316a_t *)p;
+        azt_state_live_wss = azt2316a->cur_wss_addr;
+        azt_state_live_sb = azt2316a->sb->dsp.sb_addr;
+        azt_state_live_mpu = azt2316a->sb->mpu.addr;
+}
+static void azt2316a_state_loaded(void *p) {
+        azt2316a_t *azt2316a = (azt2316a_t *)p;
+        uint16_t sb_addr = azt2316a->sb->dsp.sb_addr, mpu_addr = azt2316a->sb->mpu.addr;
+        io_removehandler(azt_state_live_wss, 0x0004, azt2316a_wss_read, NULL, NULL, azt2316a_wss_write, NULL, NULL, azt2316a);
+        io_removehandler(azt_state_live_wss + 0x0004, 0x0004, ad1848_read, NULL, NULL, ad1848_write, NULL, NULL,
+                         &azt2316a->ad1848);
+        io_sethandler(azt2316a->cur_wss_addr, 0x0004, azt2316a_wss_read, NULL, NULL, azt2316a_wss_write, NULL, NULL, azt2316a);
+        io_sethandler(azt2316a->cur_wss_addr + 0x0004, 0x0004, ad1848_read, NULL, NULL, ad1848_write, NULL, NULL,
+                      &azt2316a->ad1848);
+        azt2316a->sb->dsp.sb_addr = azt_state_live_sb;
+        sb_dsp_setaddr(&azt2316a->sb->dsp, sb_addr);
+        azt2316a->sb->mpu.addr = azt_state_live_mpu;
+        mpu401_uart_update_addr(&azt2316a->sb->mpu, mpu_addr);
+}
+void azt2316a_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(azt2316a_t, ad1848.timer), LR_KEEP(azt2316a_t, sb), LR_KEEP_END};
+        static const lr_keep_t sb_keep[] = {LR_KEEP(sb_t, opl.timers),       LR_KEEP(sb_t, dsp.parent),
+                                            LR_KEEP(sb_t, dsp.output_timer), LR_KEEP(sb_t, dsp.input_timer),
+                                            LR_KEEP(sb_t, dsp.wb_timer),     LR_KEEP(sb_t, emu8k.ram),
+                                            LR_KEEP(sb_t, emu8k.rom),        LR_KEEP(sb_t, emu8k.empty),
+                                            LR_KEEP(sb_t, emu8k.ram_pointers), LR_KEEP_END};
+        static lr_dev_state_t sb_st;
+        azt2316a_t *azt2316a = (azt2316a_t *)p;
+        st->p = p;
+        st->size = sizeof(azt2316a_t);
+        st->keep = keep;
+        st->preload = azt2316a_state_preload;
+        st->loaded = azt2316a_state_loaded;
+        memset(&sb_st, 0, sizeof(sb_st));
+        sb_st.p = azt2316a->sb;
+        sb_st.size = sizeof(sb_t);
+        sb_st.keep = sb_keep;
+        sb_st.opl_n = 1;
+        sb_st.opl_nr[0] = 0;
+        st->next = &sb_st;
+}
+#endif

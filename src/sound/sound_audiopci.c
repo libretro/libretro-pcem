@@ -7,6 +7,9 @@
 #include "mem.h"
 #include "pci.h"
 #include "sound.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #define N 16
 
@@ -1290,3 +1293,41 @@ void es1371_add_status_info(char *s, int max_len, void *p) {
 
 device_t es1371_device = {"Ensoniq AudioPCI (ES1371)", 0,   es1371_init, es1371_close, NULL, es1371_speed_changed, NULL,
                           es1371_add_status_info,      NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the card. A load takes its I/O window and its legacy
+ * capture ports from where the live card has them and maps them where the
+ * loaded registers say. */
+static void es1371_state_io(es1371_t *es1371, int set) {
+        if (!(es1371->pci_command & PCI_COMMAND_IO))
+                return;
+        if (set)
+                io_sethandler(es1371->base_addr, 0x0040, es1371_inb, es1371_inw, es1371_inl, es1371_outb, es1371_outw,
+                              es1371_outl, es1371);
+        else
+                io_removehandler(es1371->base_addr, 0x0040, es1371_inb, es1371_inw, es1371_inl, es1371_outb, es1371_outw,
+                                 es1371_outl, es1371);
+}
+static void es1371_state_preload(void *p) {
+        es1371_t *es1371 = (es1371_t *)p;
+        uint32_t legacy = es1371->legacy_ctrl;
+        es1371_state_io(es1371, 0);
+        es1371->legacy_ctrl = 0;
+        update_legacy(es1371, legacy);
+        es1371->legacy_ctrl = legacy;
+}
+static void es1371_state_loaded(void *p) {
+        es1371_t *es1371 = (es1371_t *)p;
+        es1371_state_io(es1371, 1);
+        update_legacy(es1371, 0);
+}
+void es1371_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(es1371_t, dac[0].timer), LR_KEEP(es1371_t, dac[1].timer),
+                                         LR_KEEP(es1371_t, adc.timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(es1371_t);
+        st->keep = keep;
+        st->preload = es1371_state_preload;
+        st->loaded = es1371_state_loaded;
+}
+#endif

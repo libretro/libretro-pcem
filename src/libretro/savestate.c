@@ -113,6 +113,11 @@ void adlib_state(void *p, lr_dev_state_t *st);
 void cassette_state(void *p, lr_dev_state_t *st);
 extern device_t cga_device, mda_device, hercules_device, ega_device, adlib_device, cassette_device;
 extern int nmi_mask;
+void wss_state(void *p, lr_dev_state_t *st);
+void adgold_state(void *p, lr_dev_state_t *st);
+void es1371_state(void *p, lr_dev_state_t *st);
+void azt2316a_state(void *p, lr_dev_state_t *st);
+extern device_t wss_device, adgold_device, es1371_device, azt2316a_device, azt1605_device;
 void intel_flash_state(void *p, lr_dev_state_t *st);
 extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
 extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
@@ -337,6 +342,11 @@ static const struct {
         {&hercules_device, hercules_state},
         {&ega_device, ega_state},
         {&adlib_device, adlib_state},
+        {&wss_device, wss_state},
+        {&adgold_device, adgold_state},
+        {&es1371_device, es1371_state},
+        {&azt2316a_device, azt2316a_state},
+        {&azt1605_device, azt2316a_state},
         {&cassette_device, cassette_state},
         {&et4000_device, et4000_state},
         {&s3_bahamas64_device, s3_state},

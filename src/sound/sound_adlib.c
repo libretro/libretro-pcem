@@ -90,14 +90,17 @@ device_t adlib_device = {"AdLib", 0, adlib_init, adlib_close, NULL, NULL, NULL, 
 device_t adlib_mca_device = {"AdLib (MCA)", DEVICE_MCA, adlib_init, adlib_close, NULL, NULL, NULL, NULL};
 
 #ifdef __LIBRETRO__
-/* Save states: the card; its OPL2 from its registers (opl_state_*) */
+/* Save states: the card; its OPL2 (chips 0 and 1) from its registers */
 void adlib_state(void *p, lr_dev_state_t *st) {
         static const lr_keep_t keep[] = {LR_KEEP(adlib_t, opl.timers), LR_KEEP_END};
         adlib_t *adlib = (adlib_t *)p;
         st->p = p;
         st->size = sizeof(adlib_t);
         st->keep = keep;
-        st->opl_n = 1;
-        st->opl_nr[0] = adlib->opl.chip_nr[0];
+        /* opl2_init() takes OPL chips 0 and 1 */
+        st->opl_n = 2;
+        st->opl_nr[0] = 0;
+        st->opl_nr[1] = 1;
+        (void)adlib;
 }
 #endif

@@ -14,6 +14,9 @@
 #include "sound_ad1848.h"
 #include "sound_opl.h"
 #include "sound_wss.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 /*530, 11, 3 - 530=23*/
 /*530, 11, 1 - 530=22*/
@@ -115,3 +118,16 @@ static device_config_t wss_config[] = {{.name = "opl_emu",
                                        {.type = -1}};
 
 device_t wss_device = {"Windows Sound System", 0, wss_init, wss_close, NULL, wss_speed_changed, NULL, NULL, wss_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its AD1848 and its OPL3 (chip 0, from its
+ * registers); its ports are fixed */
+void wss_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(wss_t, ad1848.timer), LR_KEEP(wss_t, opl.timers), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(wss_t);
+        st->keep = keep;
+        st->opl_n = 1;
+        st->opl_nr[0] = 0;
+}
+#endif
