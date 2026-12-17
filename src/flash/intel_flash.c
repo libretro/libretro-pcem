@@ -2,6 +2,9 @@
 #include "ibm.h"
 #include "device.h"
 #include "mem.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #define FLASH_2MBIT 4
 #define FLASH_IS_BXB 2
@@ -376,3 +379,14 @@ device_t intel_flash_28fb200bxt_device = {
 
 device_t intel_flash_28f002bc_device = {
         "Intel 28F002BC Flash BIOS", 0, intel_flash_28f002bc_init, intel_flash_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the command, the status and the array (the BIOS's ESCD and
+ * DMI data); the mappings are fixed */
+void intel_flash_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(flash_t, mapping), LR_KEEP(flash_t, mapping_h), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(flash_t);
+        st->keep = keep;
+}
+#endif

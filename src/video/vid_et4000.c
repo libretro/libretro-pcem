@@ -11,6 +11,9 @@
 #include "vid_unk_ramdac.h"
 
 #include "vid_et4000.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct et4000_t {
         svga_t svga;
@@ -628,3 +631,20 @@ device_t et4000_kasan_device = {"Kasan Hangulmadang-16(Tseng Labs ET4000AX)",
                                 et4000_speed_changed,
                                 et4000_force_redraw,
                                 et4000_add_status_info};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its video memory (the ET4000AX; not the Korean
+ * ones, whose font ports the state does not map again) */
+void svga_state_loaded(svga_t *svga);
+static void et4000_state_loaded(void *p) { svga_state_loaded(&((et4000_t *)p)->svga); }
+void et4000_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(et4000_t, svga), LR_KEEP(et4000_t, bios_rom), LR_KEEP_END};
+        et4000_t *et4000 = (et4000_t *)p;
+        st->p = p;
+        st->size = sizeof(et4000_t);
+        st->keep = keep;
+        st->buf[0] = et4000->svga.vram;
+        st->buf_len[0] = et4000->svga.vram_max;
+        st->loaded = et4000_state_loaded;
+}
+#endif

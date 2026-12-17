@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 2
+#define LR_STATE_VERSION 3
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -82,6 +82,28 @@ void *mouse_serial_state_init(void);
 size_t mouse_serial_state(const lr_keep_t **keep);
 void *mouse_ps2_state_init(int intellimouse);
 size_t mouse_ps2_state(void);
+void piix_state_preload(void);
+uint8_t *i440bx_state(void);
+void neat_state(lr_dev_state_t *st);
+void opti495_state(lr_dev_state_t *st);
+void pc87306_state(lr_dev_state_t *st);
+void pc87307_state(lr_dev_state_t *st);
+void um8669f_state(lr_dev_state_t *st);
+void w83977tf_state(lr_dev_state_t *st);
+void fdc37c93x_state(lr_dev_state_t *st);
+void serial1_remove(void);
+void serial2_remove(void);
+/* the devices' own */
+void vga_state(void *p, lr_dev_state_t *st);
+void et4000_state(void *p, lr_dev_state_t *st);
+void s3_state(void *p, lr_dev_state_t *st);
+void gd5429_state(void *p, lr_dev_state_t *st);
+void intel_flash_state(void *p, lr_dev_state_t *st);
+extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
+extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
+extern device_t intel_flash_bxt_ami_device, intel_flash_bxt_device, intel_flash_bxb_device, intel_flash_28fb200bxt_device,
+        intel_flash_28f002bc_device;
+extern device_t gameport_device, gameport_201_device;
 
 extern int mem_a20_key, mem_a20_alt;
 extern uint32_t rammask;
@@ -152,6 +174,16 @@ static void ss_struct(lr_ss_t *s, void *obj, size_t size, const lr_keep_t *keep)
                 ss_raw(s, obj, size);
 }
 
+/* a device's or a chip's state: its structure, then its buffers */
+static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
+        int c;
+        if (st->p)
+                ss_struct(s, st->p, st->size, st->keep);
+        for (c = 0; c < 4; c++)
+                if (st->buf[c])
+                        ss_raw(s, st->buf[c], st->buf_len[c]);
+}
+
 static void *lr_device_priv(device_t *d) {
         int c;
         for (c = 0; c < 256; c++)
@@ -177,23 +209,124 @@ static sb_t *lr_state_sb(void) {
         return NULL;
 }
 
-/* The machines whose every device the state holds: the AMI 486 (ALi 1429)
- * and the ASUS P/I-P55TVP4 and P/I-P55T2P4 (430VX/HX, PIIX3, W83877F), with
- * standard VGA, their floppies, a Sound Blaster up to the 16 or none, IDE or
- * none, a serial Microsoft or PS/2 mouse, no network card, and the 386 core
- * (not the 8088/8086 one) */
-/* the boards the state holds, and what they have besides the AT's devices */
-enum { LR_BOARD_NONE, LR_BOARD_ALI1429, LR_BOARD_PIIX_W83877 };
+/* The machines whose every device the state holds: the boards below, with
+ * the devices of lr_state_devices[] (graphics cards: VGA, ET4000AX, S3
+ * Vision864 and Trio32/64, Cirrus Logic GD5428 to GD5434; a Sound Blaster up
+ * to the 16 or none; IDE or none), a serial Microsoft or PS/2 mouse, no
+ * network card, and the 386 core (not the 8088/8086 one) */
+/* the boards, by what they have besides the AT's devices */
+enum {
+        LR_BOARD_NONE,
+        LR_BOARD_AT,              /*nothing else*/
+        LR_BOARD_NEAT,            /*C&T NEAT*/
+        LR_BOARD_OPTI495,         /*OPTi 82C495*/
+        LR_BOARD_ALI1429,         /*ALi 1429*/
+        LR_BOARD_PIIX_PC87306,    /*430FX, PIIX, PC87306*/
+        LR_BOARD_PIIX_W83877,     /*430VX/HX, PIIX3, W83877F*/
+        LR_BOARD_PIIX_FDC37C932,  /*430VX, PIIX3, FDC37C932FR*/
+        LR_BOARD_PIIX_UM8669F,    /*430VX, PIIX3, UM8669F*/
+        LR_BOARD_PIIX_PC87307,    /*440FX, PIIX3, PC87307*/
+        LR_BOARD_PIIX4_W83977TF   /*440BX, PIIX4, W83977TF*/
+};
 
 static int lr_state_board(void) {
         switch (romset) {
+        case ROM_IBMAT:
+        case ROM_IBMXT286:
+        case ROM_COMPAQ_PII:
+        case ROM_BULL_MICRAL_45:
+        case ROM_TULIP_TC7:
+        case ROM_EPSON_PCAX:
+        case ROM_EPSON_PCAX2E:
+        case ROM_EPSON_PCAX3:
+                return LR_BOARD_AT;
+        case ROM_AMI286:
+        case ROM_DTK386:
+                return LR_BOARD_NEAT;
+        case ROM_AMI386DX_OPTI495:
+        case ROM_MR386DX_OPTI495:
+                return LR_BOARD_OPTI495;
         case ROM_AMI486:
+        case ROM_WIN486:
                 return LR_BOARD_ALI1429;
-        case ROM_P55TVP4: /*430VX, PIIX3, W83877F*/
-        case ROM_P55T2P4: /*430HX, PIIX3, W83877F*/
+        case ROM_ENDEAVOR:
+        case ROM_ZAPPA:
+        case ROM_ITAUTEC_INFOWAYM:
+        case ROM_PB570:
+                return LR_BOARD_PIIX_PC87306;
+        case ROM_P55TVP4:
+        case ROM_P55T2P4:
                 return LR_BOARD_PIIX_W83877;
+        case ROM_P55VA:
+                return LR_BOARD_PIIX_FDC37C932;
+        case ROM_430VX:
+                return LR_BOARD_PIIX_UM8669F;
+        case ROM_VS440FX:
+                return LR_BOARD_PIIX_PC87307;
+        case ROM_GA686BX:
+                return LR_BOARD_PIIX4_W83977TF;
         }
         return LR_BOARD_NONE;
+}
+
+/* the board's Super I/O chip, which maps the serial ports where it likes */
+static int lr_state_board_superio(int board) { return board >= LR_BOARD_PIIX_PC87306; }
+
+/* The devices a state may hold, each saved in the order it was added
+ * (lr_state_dev()); those without a function are saved in a section of
+ * their own (the NVR, the IDE drives, the Sound Blasters) or have nothing
+ * a state needs (the game port's axes run out by themselves) */
+typedef void (*lr_dev_state_fn)(void *p, lr_dev_state_t *st);
+static const struct {
+        device_t *dev;
+        lr_dev_state_fn fn;
+} lr_state_devices[] = {
+        {&vga_device, vga_state},
+        {&et4000_device, et4000_state},
+        {&s3_bahamas64_device, s3_state},
+        {&s3_9fx_device, s3_state},
+        {&s3_phoenix_trio32_device, s3_state},
+        {&s3_phoenix_trio64_device, s3_state},
+        {&gd5428_device, gd5429_state},
+        {&gd5429_device, gd5429_state},
+        {&gd5430_device, gd5429_state},
+        {&gd5430_pb570_device, gd5429_state},
+        {&gd5434_device, gd5429_state},
+        {&gd5434_pb520r_device, gd5429_state},
+        {&intel_flash_bxt_ami_device, intel_flash_state},
+        {&intel_flash_bxt_device, intel_flash_state},
+        {&intel_flash_bxb_device, intel_flash_state},
+        {&intel_flash_28fb200bxt_device, intel_flash_state},
+        {&intel_flash_28f002bc_device, intel_flash_state},
+        {&nvr_device, NULL},
+        {&ide_device, NULL},
+        {&gameport_device, NULL},
+        {&gameport_201_device, NULL},
+        {&sb_1_device, NULL},
+        {&sb_15_device, NULL},
+        {&sb_2_device, NULL},
+        {&sb_pro_v1_device, NULL},
+        {&sb_pro_v2_device, NULL},
+        {&sb_16_device, NULL},
+};
+
+/* a device's entry, -1 when the state does not hold it */
+static int lr_state_dev_index(device_t *d) {
+        unsigned c;
+        for (c = 0; c < sizeof(lr_state_devices) / sizeof(lr_state_devices[0]); c++)
+                if (lr_state_devices[c].dev == d)
+                        return (int)c;
+        return -1;
+}
+
+/* the state of the machine's c-th device, 0 when it has none of its own */
+static int lr_state_dev(int c, lr_dev_state_t *st) {
+        int i;
+        memset(st, 0, sizeof(*st));
+        if (!devices[c] || (i = lr_state_dev_index(devices[c])) < 0 || !lr_state_devices[i].fn)
+                return 0;
+        lr_state_devices[i].fn(device_priv[c], st);
+        return 1;
 }
 
 /* the mice the state holds: serial Microsoft and the PS/2 ones */
@@ -213,11 +346,13 @@ static size_t lr_state_mouse(void **p, const lr_keep_t **keep) {
 int lr_state_supported(void) {
         void *mp;
         const lr_keep_t *mk;
+        int c;
         if (!models[model] || lr_state_board() == LR_BOARD_NONE)
                 return 0;
+        for (c = 0; c < 256; c++)
+                if (devices[c] && lr_state_dev_index(devices[c]) < 0)
+                        return 0;
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
-                return 0;
-        if (strcmp(video_get_internal_name(video_old_to_new(gfxcard)), "vga"))
                 return 0;
         if (GUS || SSI2001 || GAMEBLASTER || voodoo_enabled)
                 return 0;
@@ -225,8 +360,6 @@ int lr_state_supported(void) {
                 return 0;
         /* empty when the .cfg names none */
         if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
-                return 0;
-        if (!lr_device_priv(&vga_device))
                 return 0;
         return 1;
 }
@@ -398,6 +531,18 @@ static void ss_chipset(lr_ss_t *s) {
         ss_raw(s, i430vx_state(), 256);
         ss_raw(s, i430lx_state(), 256);
         ss_raw(s, i440fx_state(), 256);
+        ss_raw(s, i440bx_state(), 256);
+        {
+                static void (*const parts[])(lr_dev_state_t *) = {neat_state,    opti495_state,  pc87306_state, pc87307_state,
+                                                                  um8669f_state, w83977tf_state, fdc37c93x_state};
+                unsigned c;
+                for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
+                        lr_dev_state_t st;
+                        memset(&st, 0, sizeof(st));
+                        parts[c](&st);
+                        ss_dev(s, &st);
+                }
+        }
         {
                 void *pp, *bm;
                 size_t ps, bms;
@@ -441,49 +586,16 @@ static void ss_chipset(lr_ss_t *s) {
         ss_struct(s, p, size, keep);
 }
 
-static const lr_keep_t lr_svga_keep[] = {LR_KEEP(svga_t, mapping),        LR_KEEP(svga_t, timer),
-                                         LR_KEEP(svga_t, vram),           LR_KEEP(svga_t, changedvram),
-                                         LR_KEEP(svga_t, render),         LR_KEEP(svga_t, recalctimings_ex),
-                                         LR_KEEP(svga_t, video_out),      LR_KEEP(svga_t, video_in),
-                                         LR_KEEP(svga_t, hwcursor_draw),  LR_KEEP(svga_t, overlay_draw),
-                                         LR_KEEP(svga_t, vblank_start),   LR_KEEP(svga_t, line_compare),
-                                         LR_KEEP(svga_t, vsync_callback), LR_KEEP(svga_t, p),
-                                         LR_KEEP(svga_t, remap_func),     LR_KEEP_END};
-
-static void ss_svga(lr_ss_t *s, svga_t *svga) {
-        ss_struct(s, svga, sizeof(*svga), lr_svga_keep);
-        ss_raw(s, svga->vram, svga->vram_max);
-}
-
-/* the video memory window and timings the registers stand for, as
- * svga_out() sets them */
-static void lr_svga_loaded(svga_t *svga) {
-        switch (svga->gdcreg[6] & 0xc) {
-        case 0x0:
-                mem_mapping_set_addr(&svga->mapping, 0xa0000, 0x20000);
-                break;
-        case 0x4:
-                mem_mapping_set_addr(&svga->mapping, 0xa0000, 0x10000);
-                break;
-        case 0x8:
-                mem_mapping_set_addr(&svga->mapping, 0xb0000, 0x08000);
-                break;
-        case 0xc:
-                mem_mapping_set_addr(&svga->mapping, 0xb8000, 0x08000);
-                break;
+/* the devices of lr_state_devices[] with a state of their own, in the
+ * order they were added */
+static void ss_devices(lr_ss_t *s) {
+        int c;
+        ss_tag(s, "DEV");
+        for (c = 0; c < 256; c++) {
+                lr_dev_state_t st;
+                if (lr_state_dev(c, &st))
+                        ss_dev(s, &st);
         }
-        svga_recalctimings(svga);
-        memset(svga->changedvram, 0xff, 0x1000000 >> 12);
-        svga->fullchange = changeframecount;
-}
-
-static void ss_video(lr_ss_t *s) {
-        svga_t *svga = (svga_t *)lr_device_priv(&vga_device); /* vga_t begins with its svga_t */
-        ss_tag(s, "VGA");
-        if (svga)
-                ss_svga(s, svga);
-        if (s->load && s->buf && s->ok && svga)
-                lr_svga_loaded(svga);
 }
 
 static void ss_ide(lr_ss_t *s) {
@@ -525,12 +637,78 @@ static int lr_state_run(lr_ss_t *s) {
         ss_cpu(s);
         ss_memory(s);
         ss_chipset(s);
-        ss_video(s);
+        ss_devices(s);
         ss_ide(s);
         ss_sound(s);
         ss_timers(s);
         ss_tag(s, "END");
         return s->ok;
+}
+
+/* the devices' hooks: idle (0), preload (1), loaded (2) */
+static void lr_state_dev_hooks(int which) {
+        int c;
+        for (c = 0; c < 256; c++) {
+                lr_dev_state_t st;
+                void (*f)(void *);
+                if (!lr_state_dev(c, &st))
+                        continue;
+                f = which == 0 ? st.idle : which == 1 ? st.preload : st.loaded;
+                if (f)
+                        f(st.p);
+        }
+}
+
+/* a chip's hook: preload (1), loaded (2) */
+static void lr_state_part_hook(void (*part)(lr_dev_state_t *), int which) {
+        lr_dev_state_t st;
+        void (*f)(void *);
+        memset(&st, 0, sizeof(st));
+        part(&st);
+        f = which == 1 ? st.preload : st.loaded;
+        if (f)
+                f(st.p);
+}
+
+/* before a load: what the live registers set up where the loaded ones may
+ * not */
+static void lr_state_board_preload(int board) {
+        if (lr_state_board_superio(board)) {
+                serial1_remove();
+                serial2_remove();
+                piix_state_preload();
+        }
+        if (board == LR_BOARD_PIIX_PC87306)
+                lr_state_part_hook(pc87306_state, 1);
+}
+
+/* after a load: what the board's registers stand for */
+static void lr_state_board_loaded(int board) {
+        if (lr_state_board_superio(board))
+                piix_state_loaded();
+        switch (board) {
+        case LR_BOARD_ALI1429:
+                ali1429_state_loaded();
+                break;
+        case LR_BOARD_PIIX_PC87306:
+                lr_state_part_hook(pc87306_state, 2);
+                break;
+        case LR_BOARD_PIIX_W83877:
+                w83877tf_state_loaded();
+                break;
+        case LR_BOARD_PIIX_FDC37C932:
+                lr_state_part_hook(fdc37c93x_state, 2);
+                break;
+        case LR_BOARD_PIIX_UM8669F:
+                lr_state_part_hook(um8669f_state, 2);
+                break;
+        case LR_BOARD_PIIX_PC87307:
+                lr_state_part_hook(pc87307_state, 2);
+                break;
+        case LR_BOARD_PIIX4_W83977TF:
+                lr_state_part_hook(w83977tf_state, 2);
+                break;
+        }
 }
 
 size_t lr_state_size(void) {
@@ -545,6 +723,7 @@ int lr_state_save(void *data, size_t size) {
         lr_ss_t s = {(uint8_t *)data, size, 0, 0, 1};
         if (!lr_state_supported())
                 return 0;
+        lr_state_dev_hooks(0);
         return lr_state_run(&s);
 }
 
@@ -561,20 +740,19 @@ int lr_state_load(const void *data, size_t size) {
                 if (!h.ok)
                         return 0;
         }
+        /* and its size: past this point a load does not stop half way */
+        if (size < lr_state_size())
+                return 0;
+        lr_state_dev_hooks(0);
+        lr_state_board_preload(lr_state_board());
+        lr_state_dev_hooks(1);
         if (!lr_state_run(&s))
                 return 0;
         /* what the state stands for, made again */
         cpu_state.ea_seg = &cpu_state.seg_ds;
         mem_state_loaded();
-        switch (lr_state_board()) {
-        case LR_BOARD_ALI1429:
-                ali1429_state_loaded();
-                break;
-        case LR_BOARD_PIIX_W83877:
-                piix_state_loaded();
-                w83877tf_state_loaded();
-                break;
-        }
+        lr_state_board_loaded(lr_state_board());
+        lr_state_dev_hooks(2);
         mem_a20_recalc();
         pic_updatepending();
         flushmmucache();

@@ -351,10 +351,18 @@ void piix_state(void **p, size_t *size, uint8_t **card, uint8_t **card_ide, void
         *bm_size = sizeof(piix_busmaster);
         *rc = &piix_rc;
 }
+void piix_pm_state_preload(piix_t *piix);
+void piix_pm_state_loaded(piix_t *piix);
+void piix_state_preload(void) {
+        if (piix.type == TYPE_PIIX4)
+                piix_pm_state_preload(&piix);
+}
 void piix_state_loaded(void) {
         int c;
         piix_write(1, 0x04, card_piix_ide[0x04], NULL);
         for (c = 0x60; c <= 0x63; c++)
                 piix_write(0, c, card_piix[c], NULL);
+        if (piix.type == TYPE_PIIX4)
+                piix_pm_state_loaded(&piix);
 }
 #endif

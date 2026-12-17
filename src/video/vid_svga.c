@@ -1,6 +1,7 @@
 /*Generic SVGA handling*/
 /*This is intended to be used by another SVGA driver, and not as a card in it's own right*/
 #include <stdlib.h>
+#include <string.h>
 #include "ibm.h"
 #include "mem.h"
 #include "video.h"
@@ -1681,3 +1682,28 @@ void svga_add_status_info(char *s, int max_len, void *p) {
         svga->frames = 0;
         strncat(s, temps, max_len);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: after a load, the video memory window the graphics controller
+ * selects, as svga_out() sets it, the timings, and a full redraw. A card with
+ * mappings of its own sets them after this. */
+void svga_state_loaded(svga_t *svga) {
+        switch (svga->gdcreg[6] & 0xc) {
+        case 0x0:
+                mem_mapping_set_addr(&svga->mapping, 0xa0000, 0x20000);
+                break;
+        case 0x4:
+                mem_mapping_set_addr(&svga->mapping, 0xa0000, 0x10000);
+                break;
+        case 0x8:
+                mem_mapping_set_addr(&svga->mapping, 0xb0000, 0x08000);
+                break;
+        case 0xc:
+                mem_mapping_set_addr(&svga->mapping, 0xb8000, 0x08000);
+                break;
+        }
+        svga_recalctimings(svga);
+        memset(svga->changedvram, 0xff, 0x1000000 >> 12);
+        svga->fullchange = changeframecount;
+}
+#endif

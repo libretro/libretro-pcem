@@ -8,6 +8,9 @@
 #include "video.h"
 #include "vid_svga.h"
 #include "vid_vga.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 svga_t *mb_vga = NULL;
 
@@ -168,3 +171,19 @@ void vga_add_status_info(char *s, int max_len, void *p) {
 device_t vga_device = {"VGA", 0, vga_init, vga_close, vga_available, vga_speed_changed, vga_force_redraw, vga_add_status_info};
 device_t ps1vga_device = {"PS/1 VGA",         0, ps1vga_init, vga_close, vga_available, vga_speed_changed, vga_force_redraw,
                           vga_add_status_info};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its video memory */
+void svga_state_loaded(svga_t *svga);
+static void vga_state_loaded(void *p) { svga_state_loaded(&((vga_t *)p)->svga); }
+void vga_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(vga_t, svga), LR_KEEP(vga_t, bios_rom), LR_KEEP_END};
+        vga_t *vga = (vga_t *)p;
+        st->p = p;
+        st->size = sizeof(vga_t);
+        st->keep = keep;
+        st->buf[0] = vga->svga.vram;
+        st->buf_len[0] = vga->svga.vram_max;
+        st->loaded = vga_state_loaded;
+}
+#endif

@@ -2,6 +2,9 @@
 #include "ibm.h"
 #include "io.h"
 #include "neat.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t neat_regs[256];
 static int neat_index;
@@ -60,3 +63,15 @@ void neat_init() {
         io_sethandler(0x8208, 0x0002, neat_read, NULL, NULL, neat_write, NULL, NULL, NULL);
         io_sethandler(0xc208, 0x0002, neat_read, NULL, NULL, neat_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers and the EMS pages */
+void neat_state(lr_dev_state_t *st) {
+        st->buf[0] = neat_regs;
+        st->buf_len[0] = sizeof(neat_regs);
+        st->buf[1] = &neat_index;
+        st->buf_len[1] = sizeof(neat_index);
+        st->buf[2] = neat_emspage;
+        st->buf_len[2] = sizeof(neat_emspage);
+}
+#endif

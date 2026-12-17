@@ -15,6 +15,9 @@
 #include "vid_svga_render.h"
 #include "vid_vga.h"
 #include "vid_unk_ramdac.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 enum { CL_TYPE_AVGA2 = 0, CL_TYPE_GD5426, CL_TYPE_GD5428, CL_TYPE_GD5429, CL_TYPE_GD5430, CL_TYPE_GD5434 };
 
@@ -2199,3 +2202,34 @@ device_t gd5434_pb520r_device = {"Cirrus Logic GD5434 (PB520r)",
                                  gd5429_force_redraw,
                                  gd5429_add_status_info,
                                  gd5434_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its video memory (the blitter runs on the CPU's
+ * thread). A load sets the banks, the memory windows, and on PCI the ports
+ * and the BIOS again from the registers (ISA and VLB cards, not the MCA
+ * one) */
+void svga_state_loaded(svga_t *svga);
+static void gd5429_state_loaded(void *p) {
+        gd5429_t *gd5429 = (gd5429_t *)p;
+        svga_state_loaded(&gd5429->svga);
+        gd5429_recalc_banking(gd5429);
+        if (PCI && gd5429->type >= CL_TYPE_GD5430) {
+                cl_pci_write(0, PCI_REG_COMMAND, gd5429->pci_regs[PCI_REG_COMMAND], gd5429);
+                if (gd5429->bios_rom.rom)
+                        cl_pci_write(0, 0x30, gd5429->pci_regs[0x30], gd5429);
+        }
+        gd5429_recalc_mapping(gd5429);
+}
+void gd5429_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(gd5429_t, mmio_mapping), LR_KEEP(gd5429_t, linear_mapping),
+                                         LR_KEEP_SVGA(gd5429_t, svga),     LR_KEEP(gd5429_t, bios_rom),
+                                         LR_KEEP(gd5429_t, mb_vga),        LR_KEEP_END};
+        gd5429_t *gd5429 = (gd5429_t *)p;
+        st->p = p;
+        st->size = sizeof(gd5429_t);
+        st->keep = keep;
+        st->buf[0] = gd5429->svga.vram;
+        st->buf_len[0] = gd5429->svga.vram_max;
+        st->loaded = gd5429_state_loaded;
+}
+#endif

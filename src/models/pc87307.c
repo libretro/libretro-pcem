@@ -5,6 +5,9 @@
 #include "lpt.h"
 #include "serial.h"
 #include "pc87307.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct pc87307_t {
         int cur_reg;
@@ -142,3 +145,24 @@ void pc87307_init(uint16_t base) {
 
         io_sethandler(base, 0x0002, pc87307_read, NULL, NULL, pc87307_write, NULL, NULL, &pc87307_global);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load maps the FDC, the serial and the
+ * parallel ports from them, as a write of each one's enable register */
+static void pc87307_state_loaded(void *p) {
+        static const int devs[] = {DEV_FDC, DEV_COM1, DEV_COM2, DEV_LPT};
+        int reg = pc87307_global.cur_reg, dev = pc87307_global.cur_device, c;
+        for (c = 0; c < 4; c++) {
+                pc87307_global.cur_device = devs[c];
+                pc87307_global.cur_reg = REG_ENABLE;
+                pc87307_write(0x2f, pc87307_global.dev[devs[c]].enable, &pc87307_global);
+        }
+        pc87307_global.cur_reg = reg;
+        pc87307_global.cur_device = dev;
+}
+void pc87307_state(lr_dev_state_t *st) {
+        st->p = &pc87307_global;
+        st->size = sizeof(pc87307_global);
+        st->loaded = pc87307_state_loaded;
+}
+#endif
