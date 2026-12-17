@@ -16,7 +16,7 @@ Everything goes under RetroArch's system directory, in `pcem/`:
 
 - `pcem/roms/`: PCem's ROM set, as standalone PCem has it (for example `pcem/roms/ami486/ami486.bin`). Only models whose ROMs are there are offered.
 - `pcem/configs/`: machine configurations. The core writes `libretro.cfg` there from its options.
-- `pcem/nvr/`: the machines' CMOS settings. `pcem/nvr/default/` gets PCem's default settings of each model from the core at start (the repository's `nvr/`, as standalone PCem ships them), a file already there is kept. On a machine's first start, before it has a CMOS file of its own, the core sets its hard disks (user type 47 with the image's geometry, or none), its memory and a valid clock in the AT CMOS, so that the BIOS does not stop at a CMOS error; PS/2 and MCA models keep their defaults.
+- `pcem/nvr/`: the machines' CMOS settings. `pcem/nvr/default/` gets PCem's default settings of each model from the core at start (the repository's `nvr/`, as standalone PCem ships them), a file already there is kept. On a machine's first start, before it has a CMOS file of its own, the core sets its hard disks (user type 47 with the image's geometry, or none), its memory and a valid clock in the AT CMOS, so that the BIOS does not stop at a CMOS error; IBM's PS/1 and PS/2 models keep their defaults.
 - `pcem/pcem.cfg`: PCem's global settings.
 
 ## Content

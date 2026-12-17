@@ -1279,13 +1279,15 @@ static void lr_make_dirs(void) {
  * a CMOS error until F1 or Setup. The core sets what it knows, as Setup
  * would: the hard disks the machine has (user type 47 with their geometry,
  * or none), the memory, and a valid clock, then the checksum. AT CMOS only
- * (bytes 0x10-0x2d, checksum at 0x2e); PS/2 and MCA models keep theirs. */
+ * (bytes 0x10-0x2d, checksum at 0x2e); IBM's PS/1 and PS/2 keep theirs. */
 extern int nvr_not_own;
 
 static void lr_fill_cmos(void) {
         int d, sum, ext;
-        if (!nvr_not_own || !models[model] || !(models[model]->flags & MODEL_AT) ||
-            (models[model]->flags & (MODEL_PS2 | MODEL_MCA)))
+        /* not IBM's PS/1 and PS/2, whose CMOS is their own (MODEL_PS2 alone is
+         * a PS/2 keyboard and mouse controller, as on Socket 7 boards) */
+        if (!nvr_not_own || !models[model] || !(models[model]->flags & MODEL_AT) || (models[model]->flags & MODEL_MCA) ||
+            !strncmp(models[model]->internal_name, "ibmps", 5))
                 return;
         nvrram[0x12] = 0;
         for (d = 0; d < 2; d++) {
