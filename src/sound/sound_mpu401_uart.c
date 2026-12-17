@@ -6,6 +6,10 @@
 
 enum { STATUS_OUTPUT_NOT_READY = 0x40, STATUS_INPUT_NOT_READY = 0x80 };
 
+#define MPU401_UART_MAX 4
+static mpu401_uart_t *mpu401_uarts[MPU401_UART_MAX];
+static int mpu401_uart_count;
+
 static void mpu401_uart_raise_irq(void *p) {
         mpu401_uart_t *mpu = (mpu401_uart_t *)p;
 
@@ -58,9 +62,41 @@ static uint8_t mpu401_uart_read(uint16_t addr, void *p) {
                 return mpu->status;
 
         /*Data*/
-        mpu->status = STATUS_INPUT_NOT_READY;
-        return mpu->rx_data;
+        {
+                uint8_t val = mpu->rx_data;
+
+                if (mpu->rx_head != mpu->rx_tail) {
+                        /*MIDI in: the next byte that came in*/
+                        mpu->rx_data = mpu->rx_queue[mpu->rx_tail];
+                        mpu->rx_tail = (mpu->rx_tail + 1) & 0xff;
+                        mpu->status &= ~STATUS_INPUT_NOT_READY;
+                        mpu401_uart_raise_irq(p);
+                } else
+                        mpu->status = STATUS_INPUT_NOT_READY;
+                return val;
+        }
 }
+
+void mpu401_uart_receive(uint8_t val) {
+        int c;
+
+        for (c = 0; c < mpu401_uart_count; c++) {
+                mpu401_uart_t *mpu = mpu401_uarts[c];
+
+                if (!mpu->uart_mode)
+                        continue;
+                if (mpu->status & STATUS_INPUT_NOT_READY) {
+                        mpu->rx_data = val;
+                        mpu->status &= ~STATUS_INPUT_NOT_READY;
+                        mpu401_uart_raise_irq(mpu);
+                } else if (((mpu->rx_head + 1) & 0xff) != mpu->rx_tail) {
+                        mpu->rx_queue[mpu->rx_head] = val;
+                        mpu->rx_head = (mpu->rx_head + 1) & 0xff;
+                }
+        }
+}
+
+void mpu401_uart_forget_all(void) { mpu401_uart_count = 0; }
 
 void mpu401_uart_init(mpu401_uart_t *mpu, uint16_t addr, int irq, int is_aztech) {
         mpu->status = STATUS_INPUT_NOT_READY;
@@ -68,6 +104,9 @@ void mpu401_uart_init(mpu401_uart_t *mpu, uint16_t addr, int irq, int is_aztech)
         mpu->addr = addr;
         mpu->irq = irq;
         mpu->is_aztech = is_aztech;
+        mpu->rx_head = mpu->rx_tail = 0;
+        if (mpu401_uart_count < MPU401_UART_MAX)
+                mpu401_uarts[mpu401_uart_count++] = mpu;
 
         io_sethandler(addr, 0x0002, mpu401_uart_read, NULL, NULL, mpu401_uart_write, NULL, NULL, mpu);
 }

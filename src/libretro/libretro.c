@@ -54,6 +54,7 @@
 #include "codegen.h"
 #include "ide_atapi.h"
 #include "scsi_zip.h"
+#include "sound_mpu401_uart.h"
 #include "nvr_defaults.h"
 #ifdef USE_NETWORKING
 #include "nethandler.h"
@@ -183,17 +184,45 @@ VIDEO_BITMAP *create_bitmap(int x, int y) {
 }
 
 /* No host CD-ROM drives: images only (the ioctl files define these) */
+#ifndef HAVE_HOST_CDROM
 int cdrom_drive;
 int old_cdrom_drive;
+#endif
 /* No host CD-ROM drives: the drive the machine is given in their place is
  * PCem's empty one. Before, ATAPI was left without a drive, and a machine
  * with an IDE controller and no CD image crashed when its BIOS probed it. */
+#ifdef HAVE_HOST_CDROM
+/* The host's drives through PCem's own code for the platform
+ * (cdrom-ioctl-linux.c, cdrom-ioctl.c, cdrom-ioctl-osx.c), built with its
+ * functions renamed to host_* (Makefile.libretro). Drive 0 is no host drive:
+ * the empty one, as without host drives. */
+extern int host_ioctl_open(char d);
+extern void host_ioctl_reset();
+extern void host_ioctl_close();
+extern void host_ioctl_set_drive(char d);
+extern void host_ioctl_audio_callback(int16_t *output, int len);
+extern void host_ioctl_audio_stop();
+int ioctl_open(char d) { return d ? host_ioctl_open(d) : cdrom_null_open(d); }
+void ioctl_reset() { host_ioctl_reset(); }
+void ioctl_close() { host_ioctl_close(); }
+void ioctl_set_drive(char d) {
+        if (d) {
+                host_ioctl_set_drive(d);
+        } else {
+                host_ioctl_close();
+                cdrom_null_open(d);
+        }
+}
+void ioctl_audio_callback(int16_t *output, int len) { host_ioctl_audio_callback(output, len); }
+void ioctl_audio_stop() { host_ioctl_audio_stop(); }
+#else
 int ioctl_open(char d) { return cdrom_null_open(d); }
 void ioctl_reset() {}
 void ioctl_close() {}
 void ioctl_set_drive(char d) { cdrom_null_open(d); }
 void ioctl_audio_callback(int16_t *output, int len) { memset(output, 0, len * 2); }
 void ioctl_audio_stop() {}
+#endif
 
 /* ------------------------------------------------------------------ video */
 
@@ -527,6 +556,13 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
          {{"none", "None"}, {"ne2000", "Novell NE2000 (ISA)"}, {"rtl8029as", "Realtek RTL8029AS (PCI)"}, {NULL, NULL}},
          "none"},
 #endif
+#ifdef HAVE_HOST_CDROM
+        /* filled in with the host's drives (lr_fill_host_cdroms) */
+        {"pcem_host_cdrom", "Host CD-ROM Drive", NULL,
+         "A CD-ROM drive of the host as the machine's CD-ROM drive (on the secondary IDE channel), when the content is no "
+         "CD image. On macOS only drives with a disc in them are listed.",
+         NULL, "system", {{"none", "None"}, {NULL, NULL}}, "none"},
+#endif
 #ifndef PCEM_NO_JIT
         /* not offered where there is no executable memory for it: iOS, tvOS, Switch */
         {"pcem_dynarec", "CPU Recompiler", NULL,
@@ -535,6 +571,39 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
 #endif
         {NULL, NULL, NULL, NULL, NULL, NULL, {{NULL, NULL}}, NULL},
 };
+
+#ifdef HAVE_HOST_CDROM
+#define LR_MAX_HOST_CDROMS 16
+static char lr_host_cdroms[LR_MAX_HOST_CDROMS][2][64];
+/* host_cdrom.c, apart from PCem's headers, whose register macros break the
+ * system's */
+extern int lr_list_host_cdroms(char (*list)[2][64], int max);
+
+static void lr_fill_host_cdroms(struct retro_core_option_v2_definition *def) {
+        int c, n;
+        snprintf(lr_host_cdroms[0][0], 64, "none");
+        snprintf(lr_host_cdroms[0][1], 64, "None");
+        n = 1 + lr_list_host_cdroms(lr_host_cdroms + 1, LR_MAX_HOST_CDROMS - 1);
+        for (c = 0; c < n; c++) {
+                def->values[c].value = lr_host_cdroms[c][0];
+                def->values[c].label = lr_host_cdroms[c][1];
+        }
+        def->values[n].value = NULL;
+        def->values[n].label = NULL;
+}
+
+/* The config lines for the chosen host drive */
+static void lr_write_host_cdrom(FILE *f, const char *v) {
+#ifdef _WIN32
+        fprintf(f, "cdrom_drive = %d\n", (int)(unsigned char)v[0]);
+#elif defined(__APPLE__)
+        fprintf(f, "cdrom_drive = %d\n", atoi(v));
+#else
+        fprintf(f, "cdrom_drive = 1\n");
+        fprintf(f, "cdrom_device_path = %s\n", v);
+#endif
+}
+#endif
 
 static char lr_model_names[ROM_MAX][2][64];
 static char lr_gfx_names[256][2][64];
@@ -600,6 +669,11 @@ static void lr_fill_options(void) {
         for (c = 0; c < n; c++)
                 if (!strcmp(snd_def->values[c].value, "sb2"))
                         snd_def->default_value = "sb2";
+#ifdef HAVE_HOST_CDROM
+        for (c = 0; lr_option_defs[c].key; c++)
+                if (!strcmp(lr_option_defs[c].key, "pcem_host_cdrom"))
+                        lr_fill_host_cdroms(&lr_option_defs[c]);
+#endif
 }
 
 static const char *lr_get_option(const char *key) {
@@ -647,13 +721,19 @@ static void lr_write_options_config(const char *fn, const char *floppy, const ch
                 fprintf(f, "cdrom_drive = %d\n", CDROM_IMAGE);
                 fprintf(f, "cdrom_path = %s\n", cd);
         }
+#ifdef HAVE_HOST_CDROM
+        else if ((v = lr_get_option("pcem_host_cdrom")) && strcmp(v, "none"))
+                lr_write_host_cdrom(f, v);
+#endif
         fclose(f);
 }
 
 /* ------------------------------------------------------------------- MIDI */
 
 /* The MPU-401's and the Sound Blaster's MIDI out, to the frontend's MIDI
- * device (Settings > Audio > MIDI), as the standalone sends it to the host's */
+ * device (Settings > Audio > MIDI), as the standalone sends it to the host's;
+ * and MIDI in from the frontend's input device to the MPU-401 in UART mode,
+ * which the standalone does not have */
 static struct retro_midi_interface lr_midi;
 static int lr_midi_ok;
 static int lr_started;
@@ -772,6 +852,8 @@ static void lr_insert_image(unsigned index) {
         } else {
                 if (atapi)
                         atapi->exit();
+                if (cdrom_drive > 0 && cdrom_drive != CDROM_IMAGE)
+                        ioctl_close(); /* the host drive it had */
                 if (image_open(lr_images[index])) {
                         lr_message("PCem: the CD image could not be opened", 300);
                         cdrom_drive = -1;
@@ -1109,6 +1191,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         lr_argv[argc++] = lr_cfg_path;
 
         initpc(argc, lr_argv);
+        mpu401_uart_forget_all();
         resetpchard();
         sound_init();
         joystick_init();
@@ -1139,6 +1222,7 @@ bool retro_load_game(const struct retro_game_info *game) {
                 }
         }
         loadbios();
+        mpu401_uart_forget_all();
         resetpchard();
         lr_fill_cmos();
         midi_init();
@@ -1180,6 +1264,7 @@ void retro_unload_game(void) {
         running = 0;
         savenvr();
         saveconfig(NULL);
+        mpu401_uart_forget_all();
         device_close_all();
         mem_mapping_clear();
         midi_close();
@@ -1194,6 +1279,7 @@ void retro_unload_game(void) {
         closevideo();
         lpt1_device_close();
         mouse_emu_close();
+        mpu401_uart_forget_all();
         device_close_all();
         zip_eject();
         lr_inserted[0] = lr_inserted[1] = -1;
@@ -1210,6 +1296,7 @@ void retro_reset(void) {
                 /* with the discs that are in the drives now */
                 lr_write_options_config(lr_cfg_path, lr_inserted[0] >= 0 ? lr_images[lr_inserted[0]] : NULL,
                                         lr_inserted[1] >= 0 ? lr_images[lr_inserted[1]] : NULL);
+                mpu401_uart_forget_all();
                 device_close_all();
                 mem_mapping_clear();
                 loadconfig(lr_cfg_path);
@@ -1220,6 +1307,7 @@ void retro_reset(void) {
                 if (!video_card_available(video_old_to_new(gfxcard)))
                         lr_message("PCem: that graphics card's ROMs are not in system/pcem/roms", 600);
         }
+        mpu401_uart_forget_all();
         resetpchard();
         lr_fill_cmos();
 }
@@ -1228,6 +1316,13 @@ void retro_run(void) {
         bool updated = false;
 
         input_poll_cb();
+        /* MIDI in from the frontend's input device to the MPU-401s */
+        if (lr_midi_ok && lr_midi.read && lr_midi.input_enabled && lr_midi.input_enabled()) {
+                uint8_t b;
+                int n = 0;
+                while (n++ < 1024 && lr_midi.read(&b))
+                        mpu401_uart_receive(b);
+        }
         lr_poll_keyboard();
         lr_poll_mouse();
 
