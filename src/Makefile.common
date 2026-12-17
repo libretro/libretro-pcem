@@ -212,7 +212,6 @@ PCEM_SOURCES := \
 	$(CORE_DIR)/src/sound/resid-fp/wave8580_PS_.cc \
 	$(CORE_DIR)/src/sound/resid-fp/wave8580_P_T.cc \
 	$(CORE_DIR)/src/sound/resid-fp/wave8580__ST.cc \
-	$(CORE_DIR)/src/sound/sdl2-midi.c \
 	$(CORE_DIR)/src/sound/sound.c \
 	$(CORE_DIR)/src/sound/sound_ad1848.c \
 	$(CORE_DIR)/src/sound/sound_adlib.c \
