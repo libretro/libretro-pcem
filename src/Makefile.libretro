@@ -11,6 +11,7 @@ CORE_DIR := ..
 TARGET_NAME := pcem
 DEBUG ?= 0
 WITH_DYNAREC ?= 1
+HAVE_NETWORKING ?= 1
 
 ifeq ($(platform),)
    platform = unix
@@ -96,6 +97,8 @@ else ifeq ($(platform), libnx)
    TARGET := $(TARGET_NAME)_libretro_libnx.a
    STATIC_LINKING := 1
    TRIPLE := aarch64-none-elf
+   # no network card: the frontend owns the Switch's sockets
+   HAVE_NETWORKING := 0
    PLATFORM_FLAGS := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -fdata-sections
    PLATFORM_DEFINES := -D__SWITCH__ -DHAVE_LIBNX -DPCEM_NO_JIT -I$(LIBNX)/include
 else ifneq (,$(findstring win,$(platform)))
@@ -128,6 +131,16 @@ ifeq ($(WITH_DYNAREC),1)
 endif
 SOURCES += $(PCEM_SOURCES)
 
+ifeq ($(HAVE_NETWORKING),1)
+   SOURCES += $(PCEM_NETWORKING_SOURCES) $(SLIRP_SOURCES)
+   NET_DEFINES := -DUSE_NETWORKING -I$(CORE_DIR)/src/networking
+   ifneq (,$(findstring win,$(platform)))
+      LIBS += -liphlpapi
+   else ifneq (,$(filter osx ios-arm64 tvos-arm64,$(platform)))
+      LIBS += -lresolv
+   endif
+endif
+
 INCDIRS := $(wildcard $(CORE_DIR)/includes/private/*/) $(CORE_DIR)/includes/private $(CORE_DIR)/includes/public $(CORE_DIR)/src/libretro
 INCFLAGS := $(addprefix -I,$(filter-out %/sdl2/,$(INCDIRS)))
 
@@ -153,8 +166,8 @@ ifneq (,$(filter i386% i486% i586% i686%,$(TRIPLE)))
    OPTFLAGS += -msse2
 endif
 
-CFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
-CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
+CFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(NET_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
+CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(NET_DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
 
 OBJECTS := $(patsubst %.cpp,%.o,$(patsubst %.cc,%.o,$(SOURCES:.c=.o)))
 
@@ -166,6 +179,10 @@ ifeq ($(STATIC_LINKING),1)
 else
 	$(CXX) -o $@ $(OBJECTS) $(LDFLAGS) $(LIBS)
 endif
+
+# libslirp's own headers come before PCem's, and its <glib.h> is the stand-in
+SLIRP_OBJECTS := $(SLIRP_SOURCES:.c=.o)
+$(SLIRP_OBJECTS): CFLAGS := -I$(CORE_DIR)/src/networking/slirp -I$(CORE_DIR)/src/networking/slirp/glib -DG_LOG_DOMAIN=\"Slirp\" $(CFLAGS)
 
 %.o: %.c
 	$(CC) -c -o $@ $< $(CFLAGS)

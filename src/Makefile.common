@@ -1,5 +1,6 @@
 # Sources of the libretro core, from the lists in src/*/*.cmake (generated;
-# frontends, OpenAL, MIDI drivers and networking left out)
+# frontends, OpenAL and MIDI drivers left out, networking in lists of its own
+# at the end)
 
 PCEM_SOURCES := \
 	$(CORE_DIR)/src/libretro/libretro.c \
@@ -327,3 +328,40 @@ PCEM_CODEGEN_ARM := \
 	$(CORE_DIR)/src/codegen/arm32/codegen_backend_arm_ops.c \
 	$(CORE_DIR)/src/codegen/arm32/codegen_backend_arm_uops.c \
 
+# Networking (HAVE_NETWORKING): the NE2000 and RTL8029AS on libslirp 4.7.0,
+# which is in src/networking/slirp with a stand-in for the part of GLib it uses
+PCEM_NETWORKING_SOURCES := \
+	$(CORE_DIR)/src/networking/ne2000.c \
+	$(CORE_DIR)/src/networking/nethandler.c \
+	$(CORE_DIR)/src/networking/queue.c
+
+SLIRP_SOURCES := \
+	$(CORE_DIR)/src/networking/slirp/arp_table.c \
+	$(CORE_DIR)/src/networking/slirp/bootp.c \
+	$(CORE_DIR)/src/networking/slirp/cksum.c \
+	$(CORE_DIR)/src/networking/slirp/dhcpv6.c \
+	$(CORE_DIR)/src/networking/slirp/dnssearch.c \
+	$(CORE_DIR)/src/networking/slirp/if.c \
+	$(CORE_DIR)/src/networking/slirp/ip6_icmp.c \
+	$(CORE_DIR)/src/networking/slirp/ip6_input.c \
+	$(CORE_DIR)/src/networking/slirp/ip6_output.c \
+	$(CORE_DIR)/src/networking/slirp/ip_icmp.c \
+	$(CORE_DIR)/src/networking/slirp/ip_input.c \
+	$(CORE_DIR)/src/networking/slirp/ip_output.c \
+	$(CORE_DIR)/src/networking/slirp/mbuf.c \
+	$(CORE_DIR)/src/networking/slirp/misc.c \
+	$(CORE_DIR)/src/networking/slirp/ncsi.c \
+	$(CORE_DIR)/src/networking/slirp/ndp_table.c \
+	$(CORE_DIR)/src/networking/slirp/sbuf.c \
+	$(CORE_DIR)/src/networking/slirp/slirp.c \
+	$(CORE_DIR)/src/networking/slirp/socket.c \
+	$(CORE_DIR)/src/networking/slirp/stream.c \
+	$(CORE_DIR)/src/networking/slirp/tcp_input.c \
+	$(CORE_DIR)/src/networking/slirp/tcp_output.c \
+	$(CORE_DIR)/src/networking/slirp/tcp_subr.c \
+	$(CORE_DIR)/src/networking/slirp/tcp_timer.c \
+	$(CORE_DIR)/src/networking/slirp/tftp.c \
+	$(CORE_DIR)/src/networking/slirp/udp.c \
+	$(CORE_DIR)/src/networking/slirp/udp6.c \
+	$(CORE_DIR)/src/networking/slirp/util.c \
+	$(CORE_DIR)/src/networking/slirp/version.c

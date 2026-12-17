@@ -53,6 +53,9 @@
 #include "codegen.h"
 #include "ide_atapi.h"
 #include "scsi_zip.h"
+#ifdef USE_NETWORKING
+#include "nethandler.h"
+#endif
 
 #ifdef _WIN32
 #include <direct.h>
@@ -512,6 +515,16 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
          {{"1", "1 MB"}, {"2", "2 MB"}, {"4", "4 MB"}, {"8", "8 MB"}, {"16", "16 MB"}, {"32", "32 MB"}, {"64", "64 MB"},
           {"128", "128 MB"}, {"256", "256 MB"}, {NULL, NULL}},
          "16"},
+#ifdef USE_NETWORKING
+        /* standalone's default is no network card */
+        {"pcem_netcard", "Network Card", NULL,
+         "A network card on the host's network through NAT, as standalone PCem's SLiRP: the guest gets 10.2.0.15 by DHCP, "
+         "with 10.2.0.2 as its gateway and 10.2.0.3 as its DNS server. The NE2000 is at I/O 0x300, IRQ 10; the RTL8029AS "
+         "needs a PCI model.",
+         NULL, "system",
+         {{"none", "None"}, {"ne2000", "Novell NE2000 (ISA)"}, {"rtl8029as", "Realtek RTL8029AS (PCI)"}, {NULL, NULL}},
+         "none"},
+#endif
 #ifndef PCEM_NO_JIT
         /* not offered where there is no executable memory for it: iOS, tvOS, Switch */
         {"pcem_dynarec", "CPU Recompiler", NULL,
@@ -613,6 +626,10 @@ static void lr_write_options_config(const char *fn, const char *floppy, const ch
                 fprintf(f, "gfxcard = %s\n", v);
         if ((v = lr_get_option("pcem_sndcard")))
                 fprintf(f, "sndcard = %s\n", v);
+#ifdef USE_NETWORKING
+        if ((v = lr_get_option("pcem_netcard")))
+                fprintf(f, "netcard = %s\n", strcmp(v, "none") ? v : "");
+#endif
         v = lr_get_option("pcem_mem");
         fprintf(f, "mem_size = %d\n", (v ? atoi(v) : 16) * 1024);
 #ifdef PCEM_NO_JIT
@@ -885,6 +902,9 @@ static void lr_emulator_init(void) {
         hdd_controller_init_builtin();
         mouse_init_builtin();
         joystick_init_builtin();
+#ifdef USE_NETWORKING
+        network_card_init_builtin();
+#endif
         lr_initialised = 1;
 }
 
