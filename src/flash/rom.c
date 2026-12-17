@@ -7,6 +7,49 @@
 #include "rom.h"
 #include "paths.h"
 
+#if defined(__LIBRETRO__) && !defined(_WIN32)
+#include <dirent.h>
+#include <strings.h>
+/* A ROM set copied from Windows often has its files in upper case
+ * (0207_J2.BIN for 0207_j2.bin): each part of the path is also looked for
+ * without regard to case */
+static FILE *romfopen_nocase(const char *base, const char *fn, const char *mode) {
+        char path[1024], part[256];
+        const char *p = fn;
+        snprintf(path, sizeof(path), "%s", base);
+        while (*p) {
+                const char *slash = strchr(p, '/');
+                size_t len = slash ? (size_t)(slash - p) : strlen(p);
+                DIR *d;
+                struct dirent *e;
+                int found = 0;
+                if (len >= sizeof(part))
+                        return NULL;
+                memcpy(part, p, len);
+                part[len] = 0;
+                d = opendir(path);
+                if (!d)
+                        return NULL;
+                while ((e = readdir(d))) {
+                        if (!strcasecmp(e->d_name, part)) {
+                                size_t pl = strlen(path);
+                                snprintf(path + pl, sizeof(path) - pl, "%s%s", (pl && path[pl - 1] != '/') ? "/" : "",
+                                         e->d_name);
+                                found = 1;
+                                break;
+                        }
+                }
+                closedir(d);
+                if (!found)
+                        return NULL;
+                p += len;
+                while (*p == '/')
+                        p++;
+        }
+        return fopen(path, mode);
+}
+#endif
+
 FILE *romfopen(char *fn, char *mode) {
         FILE *f;
         char s[512];
@@ -20,6 +63,14 @@ FILE *romfopen(char *fn, char *mode) {
                 if (f)
                         return f;
         }
+#if defined(__LIBRETRO__) && !defined(_WIN32)
+        for (i = 0; i < num_roms_paths; ++i) {
+                get_roms_path(i, s, 511);
+                f = romfopen_nocase(s, fn, mode);
+                if (f)
+                        return f;
+        }
+#endif
         return 0;
 }
 
