@@ -21,6 +21,9 @@
 #include "vid_voodoo_render.h"
 #include "vid_voodoo_texture.h"
 #include "viewer.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 rgba8_t rgb332[0x100];
 rgba8_t ai44[0x100];
@@ -1354,3 +1357,110 @@ static device_config_t voodoo_config[] = {
 
 device_t voodoo_device = {"3DFX Voodoo Graphics", DEVICE_PCI,   voodoo_init, voodoo_close, NULL, voodoo_speed_changed, NULL,
                           voodoo_add_status_info, voodoo_config};
+
+#ifdef __LIBRETRO__
+/* Save states: each card (two with SLI), its frame buffer and texture
+ * memory. The FIFO, the command FIFO and the render threads are let finish
+ * first, so their queues are empty: entries and indices stay as they are.
+ * The texture cache is not saved but emptied after a load (its entries are
+ * made again from texture memory), and the memory window and the VGA
+ * passthrough are set again from the registers. */
+static void voodoo_state_idle_one(voodoo_t *voodoo) {
+        voodoo_flush(voodoo);
+        while (voodoo->voodoo_busy || (voodoo->cmdfifo_enabled && voodoo->cmdfifo_depth_rd != voodoo->cmdfifo_depth_wr)) {
+                voodoo_wake_fifo_thread_now(voodoo);
+                thread_wait_event(voodoo->fifo_not_full_event, 1);
+                voodoo_wait_for_render_thread_idle(voodoo);
+        }
+}
+static void voodoo_state_idle(void *p) {
+        voodoo_set_t *set = ((voodoo_t *)p)->set;
+        int c;
+        for (c = 0; c < set->nr_cards; c++)
+                voodoo_state_idle_one(set->voodoos[c]);
+}
+static void voodoo_state_loaded(void *p) {
+        voodoo_set_t *set = ((voodoo_t *)p)->set;
+        int c, tmu, e;
+        for (c = 0; c < set->nr_cards; c++) {
+                voodoo_t *voodoo = set->voodoos[c];
+                for (tmu = 0; tmu < 2; tmu++) {
+                        memset(voodoo->texture_present[tmu], 0, sizeof(voodoo->texture_present[0]));
+                        for (e = 0; e < TEX_CACHE_MAX; e++)
+                                voodoo->texture_cache[tmu][e].base = -1;
+                }
+                voodoo->ncc_dirty[0] = voodoo->ncc_dirty[1] = 1;
+                voodoo->palette_dirty[0] = voodoo->palette_dirty[1] = 1;
+                voodoo->dirty_line_low = 0;
+                voodoo->dirty_line_high = 2047;
+                memset(voodoo->dirty_line, 1, sizeof(voodoo->dirty_line));
+        }
+        if (set->nr_cards == 2)
+                svga_set_override(set->voodoos[0]->svga, (set->voodoos[0]->fbiInit0 | set->voodoos[1]->fbiInit0) & 1);
+        else
+                svga_set_override(set->voodoos[0]->svga, set->voodoos[0]->fbiInit0 & 1);
+        voodoo_recalcmapping(set);
+}
+static void voodoo_state_one(voodoo_t *voodoo, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(voodoo_t, mapping),
+                                         LR_KEEP(voodoo_t, fb_mem),
+                                         LR_KEEP(voodoo_t, tex_mem),
+                                         LR_KEEP(voodoo_t, tex_mem_w),
+                                         LR_KEEP(voodoo_t, swap_mutex),
+                                         LR_KEEP(voodoo_t, timer),
+                                         LR_KEEP(voodoo_t, svga),
+                                         LR_KEEP(voodoo_t, fifo_thread),
+                                         LR_KEEP(voodoo_t, render_thread),
+                                         LR_KEEP(voodoo_t, wake_fifo_thread),
+                                         LR_KEEP(voodoo_t, wake_main_thread),
+                                         LR_KEEP(voodoo_t, fifo_not_full_event),
+                                         LR_KEEP(voodoo_t, render_not_full_event),
+                                         LR_KEEP(voodoo_t, wake_render_thread),
+                                         LR_KEEP(voodoo_t, voodoo_busy),
+                                         LR_KEEP(voodoo_t, render_voodoo_busy),
+                                         LR_KEEP(voodoo_t, render_threads),
+                                         LR_KEEP(voodoo_t, fifo),
+                                         LR_KEEP(voodoo_t, fifo_read_idx),
+                                         LR_KEEP(voodoo_t, fifo_write_idx),
+                                         LR_KEEP(voodoo_t, cmd_read),
+                                         LR_KEEP(voodoo_t, cmd_written),
+                                         LR_KEEP(voodoo_t, cmd_written_fifo),
+                                         LR_KEEP(voodoo_t, params_buffer),
+                                         LR_KEEP(voodoo_t, params_read_idx),
+                                         LR_KEEP(voodoo_t, params_write_idx),
+                                         LR_KEEP(voodoo_t, wake_timer),
+                                         LR_KEEP(voodoo_t, texture_cache),
+                                         LR_KEEP(voodoo_t, texture_present),
+                                         LR_KEEP(voodoo_t, use_recompiler),
+                                         LR_KEEP(voodoo_t, codegen_data),
+                                         LR_KEEP(voodoo_t, set),
+                                         LR_KEEP(voodoo_t, vram),
+                                         LR_KEEP(voodoo_t, changedvram),
+                                         LR_KEEP(voodoo_t, p),
+                                         LR_KEEP(voodoo_t, viewer_active),
+                                         LR_KEEP_END};
+        st->p = voodoo;
+        st->size = sizeof(voodoo_t);
+        st->keep = keep;
+        st->buf[0] = voodoo->fb_mem;
+        st->buf_len[0] = 4 << 20; /* as voodoo_init() allocates it, whatever fb_size */
+        st->buf[1] = voodoo->tex_mem[0];
+        st->buf_len[1] = (size_t)voodoo->texture_size << 20;
+        if (voodoo->dual_tmus) {
+                st->buf[2] = voodoo->tex_mem[1];
+                st->buf_len[2] = (size_t)voodoo->texture_size << 20;
+        }
+}
+void voodoo_state(void *p, lr_dev_state_t *st) {
+        static lr_dev_state_t second;
+        voodoo_set_t *set = (voodoo_set_t *)p;
+        voodoo_state_one(set->voodoos[0], st);
+        st->idle = voodoo_state_idle;
+        st->loaded = voodoo_state_loaded;
+        if (set->nr_cards == 2) {
+                memset(&second, 0, sizeof(second));
+                voodoo_state_one(set->voodoos[1], &second);
+                st->next = &second;
+        }
+}
+#endif

@@ -10,6 +10,9 @@
 #include "sound.h"
 #include "sound_gus.h"
 #include "timer.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct gus_t {
         int reset;
@@ -1144,3 +1147,17 @@ static void gus_add_status_info(char *s, int max_len, void *p) {
 }
 
 device_t gus_device = {"Gravis UltraSound", 0, gus_init, gus_close, NULL, gus_speed_changed, NULL, gus_add_status_info};
+
+#ifdef __LIBRETRO__
+/* Save states: the card and its 1 MB of RAM (its ports are fixed) */
+void gus_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(gus_t, samp_timer), LR_KEEP(gus_t, ram), LR_KEEP(gus_t, timer_1),
+                                         LR_KEEP(gus_t, timer_2), LR_KEEP_END};
+        gus_t *gus = (gus_t *)p;
+        st->p = p;
+        st->size = sizeof(gus_t);
+        st->keep = keep;
+        st->buf[0] = gus->ram;
+        st->buf_len[0] = 1 << 20;
+}
+#endif

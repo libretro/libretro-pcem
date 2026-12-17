@@ -100,6 +100,9 @@ void s3_state(void *p, lr_dev_state_t *st);
 void gd5429_state(void *p, lr_dev_state_t *st);
 void s3_virge_state(void *p, lr_dev_state_t *st);
 void nvr_state(void *p, lr_dev_state_t *st);
+void gus_state(void *p, lr_dev_state_t *st);
+void voodoo_state(void *p, lr_dev_state_t *st);
+extern device_t gus_device, voodoo_device, sb_awe32_device;
 void intel_flash_state(void *p, lr_dev_state_t *st);
 extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
 extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
@@ -182,12 +185,14 @@ static void ss_struct(lr_ss_t *s, void *obj, size_t size, const lr_keep_t *keep)
 
 /* a device's or a chip's state: its structure, then its buffers */
 static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
-        int c;
-        if (st->p)
-                ss_struct(s, st->p, st->size, st->keep);
-        for (c = 0; c < 4; c++)
-                if (st->buf[c])
-                        ss_raw(s, st->buf[c], st->buf_len[c]);
+        for (; st; st = st->next) {
+                int c;
+                if (st->p)
+                        ss_struct(s, st->p, st->size, st->keep);
+                for (c = 0; c < 4; c++)
+                        if (st->buf[c])
+                                ss_raw(s, st->buf[c], st->buf_len[c]);
+        }
 }
 
 static void *lr_device_priv(device_t *d) {
@@ -200,10 +205,9 @@ static void *lr_device_priv(device_t *d) {
 
 /* ---------------------------------------------------------------- support */
 
-/* The Sound Blasters the state holds (ISA, not the AWE32, whose EMU8000 it
- * does not) */
-static device_t *lr_state_sb_devices[] = {&sb_1_device,      &sb_15_device,      &sb_2_device,
-                                          &sb_pro_v1_device, &sb_pro_v2_device, &sb_16_device};
+/* The Sound Blasters the state holds (the ISA ones; the AWE32's EMU8000 too) */
+static device_t *lr_state_sb_devices[] = {&sb_1_device,      &sb_15_device, &sb_2_device,     &sb_pro_v1_device,
+                                          &sb_pro_v2_device, &sb_16_device, &sb_awe32_device};
 
 static sb_t *lr_state_sb(void) {
         unsigned c;
@@ -218,7 +222,7 @@ static sb_t *lr_state_sb(void) {
 /* The machines whose every device the state holds: the boards below, with
  * the devices of lr_state_devices[] (graphics cards: VGA, ET4000AX, S3
  * Vision864, Trio32/64 and ViRGE, ViRGE/DX, Cirrus Logic GD5428 to GD5434; a Sound Blaster up
- * to the 16 or none; IDE or none), a serial Microsoft or PS/2 mouse, no
+ * to the 16 or an AWE32, a Gravis UltraSound, a 3dfx Voodoo; IDE or none), a serial Microsoft or PS/2 mouse, no
  * network card, and the 386 core (not the 8088/8086 one) */
 /* the boards, by what they have besides the AT's devices */
 enum {
@@ -316,6 +320,9 @@ static const struct {
         {&sb_pro_v1_device, NULL},
         {&sb_pro_v2_device, NULL},
         {&sb_16_device, NULL},
+        {&sb_awe32_device, NULL},
+        {&gus_device, gus_state},
+        {&voodoo_device, voodoo_state},
 };
 
 /* a device's entry, -1 when the state does not hold it */
@@ -362,7 +369,7 @@ int lr_state_supported(void) {
                         return 0;
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
-        if (GUS || SSI2001 || GAMEBLASTER || voodoo_enabled)
+        if (SSI2001 || GAMEBLASTER)
                 return 0;
         if (sound_card_current && !lr_state_sb())
                 return 0;
@@ -628,8 +635,9 @@ static void ss_ide(lr_ss_t *s) {
 static void ss_sound(lr_ss_t *s) {
         static const lr_keep_t keep[] = {LR_KEEP(sb_t, opl.timers),       LR_KEEP(sb_t, dsp.parent),
                                          LR_KEEP(sb_t, dsp.output_timer), LR_KEEP(sb_t, dsp.input_timer),
-                                         LR_KEEP(sb_t, dsp.wb_timer),     LR_KEEP(sb_t, emu8k),
-                                         LR_KEEP_END};
+                                         LR_KEEP(sb_t, dsp.wb_timer),     LR_KEEP(sb_t, emu8k.ram),
+                                         LR_KEEP(sb_t, emu8k.rom),        LR_KEEP(sb_t, emu8k.empty),
+                                         LR_KEEP(sb_t, emu8k.ram_pointers), LR_KEEP_END};
         sb_t *sb = lr_state_sb();
         opl_state_t opl[2];
         int c;
@@ -637,6 +645,9 @@ static void ss_sound(lr_ss_t *s) {
         if (!sb)
                 return;
         ss_struct(s, sb, sizeof(*sb), keep);
+        /* the AWE32's sample RAM (none on the others) */
+        if (sb->emu8k.ram)
+                ss_raw(s, sb->emu8k.ram, (size_t)(sb->emu8k.ram_end_addr - EMU8K_RAM_MEM_START) * 2);
         for (c = 0; c < 2; c++) {
                 if (!s->load)
                         opl_state_save(c, &opl[c]);
