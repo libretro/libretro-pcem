@@ -1,5 +1,11 @@
 #ifdef __amd64__
 
+#if defined(__linux__) || defined(__APPLE__)
+/* before ibm.h, whose register macros (cs, ds, ...) break the x86
+   sigcontext that Bionic's unistd.h brings in */
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #include "ibm.h"
 #include "codegen.h"
 #include "codegen_allocator.h"

@@ -1,6 +1,12 @@
 #ifdef __ARM_EABI__
 
 #include <stdlib.h>
+#if defined(__linux__) || defined(__APPLE__)
+/* before ibm.h, whose register names (REG_R4, ...) and macros break the
+   ucontext that Bionic's unistd.h brings in */
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 #include "ibm.h"
 #include "codegen.h"
 #include "codegen_allocator.h"
