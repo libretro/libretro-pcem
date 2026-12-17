@@ -38,6 +38,7 @@
 #include "model.h"
 #include "mouse.h"
 #include "nvr.h"
+#include "rtc.h"
 #include "paths.h"
 #include "pic.h"
 #include "plat-joystick.h"
@@ -905,8 +906,14 @@ static void lr_fill_cmos(void) {
         nvrram[0x16] = 640 >> 8;
         nvrram[0x17] = nvrram[0x30] = ext & 0xff;
         nvrram[0x18] = nvrram[0x31] = ext >> 8;
-        nvrram[0x0d] = 0x80; /* the clock is valid */
-        nvrram[0x0e] = 0;    /* and so were the last POST's checks */
+        /* the clock in 24-hour BCD, as PCem sets an empty CMOS: the defaults
+         * of some models have it in 12-hour mode, whose PM hours (0x92) the
+         * BIOS takes for a clock that was never set */
+        nvrram[RTC_REGB] = (nvrram[RTC_REGB] & ~RTC_DM) | RTC_2412;
+        if (enable_sync)
+                time_internal_sync(nvrram);
+        nvrram[RTC_REGD] = 0x80; /* the clock is valid */
+        nvrram[0x0e] = 0;        /* and so were the last POST's checks */
         for (sum = 0, d = 0x10; d <= 0x2d; d++)
                 sum += nvrram[d];
         nvrram[0x2e] = sum >> 8;
