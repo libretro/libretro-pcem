@@ -53,6 +53,7 @@
 #include "codegen.h"
 #include "ide_atapi.h"
 #include "scsi_zip.h"
+#include "nvr_defaults.h"
 
 #ifdef _WIN32
 #include <direct.h>
@@ -864,6 +865,30 @@ static void lr_make_dirs(void) {
         }
 }
 
+/* The default CMOS settings of the machines (and the EEPROMs PCem keeps with
+ * them), from the repository's nvr/ folder, which standalone PCem ships next
+ * to its executable: without them an AT machine's first start stops at its
+ * BIOS's CMOS error until F1 or Setup. A machine's own NVR, once it has one,
+ * comes first; a default file already there, from the user, is kept. */
+static void lr_install_nvr_defaults(void) {
+        char s[700];
+        unsigned c;
+        for (c = 0; c < sizeof(lr_nvr_defaults) / sizeof(lr_nvr_defaults[0]); c++) {
+                FILE *f;
+                snprintf(s, sizeof(s), "%snvr/default/%s", libretro_pcem_path, lr_nvr_defaults[c].name);
+                f = fopen(s, "rb");
+                if (f) {
+                        fclose(f);
+                        continue;
+                }
+                f = fopen(s, "wb");
+                if (!f)
+                        continue;
+                fwrite(lr_nvr_defaults[c].data, 1, lr_nvr_defaults[c].size, f);
+                fclose(f);
+        }
+}
+
 /* The standalone's pc_main and start_emulation, without the windows */
 static void lr_emulator_init(void) {
         if (lr_initialised)
@@ -921,6 +946,7 @@ void retro_set_environment(retro_environment_t cb) {
                 snprintf(libretro_pcem_path, sizeof(libretro_pcem_path), "%s/pcem/", sys);
 #endif
                 lr_make_dirs();
+                lr_install_nvr_defaults();
                 lr_emulator_init();
                 lr_check_roms();
                 lr_fill_options();
