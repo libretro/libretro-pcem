@@ -41,10 +41,11 @@
 #include "sound_mpu401_uart.h"
 #include "sound_opl.h"
 #include "sound_sb.h"
+#include "serial.h"
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 1
+#define LR_STATE_VERSION 2
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -64,6 +65,23 @@ void pic_updatepending(void);
 void *ide_state(size_t *size, int *count, const lr_keep_t **keep, int **cur);
 extern device_t sb_1_device, sb_15_device, sb_2_device, sb_pro_v1_device, sb_pro_v2_device, sb_16_device;
 extern device_t ide_device;
+uint8_t *i430fx_state(void);
+uint8_t *i430hx_state(void);
+uint8_t *i430vx_state(void);
+uint8_t *i430lx_state(void);
+uint8_t *i440fx_state(void);
+uint8_t *mem_state_pages(size_t *size);
+void mem_state_loaded(void);
+void piix_state(void **p, size_t *size, uint8_t **card, uint8_t **card_ide, void **bm, size_t *bm_size, uint8_t **rc);
+void piix_state_loaded(void);
+void pci_state(int **routing, int **active, int **irqs, int **regs);
+void *w83877tf_state(size_t *size);
+void w83877tf_state_loaded(void);
+void *mouse_state(void **init);
+void *mouse_serial_state_init(void);
+size_t mouse_serial_state(const lr_keep_t **keep);
+void *mouse_ps2_state_init(int intellimouse);
+size_t mouse_ps2_state(void);
 
 extern int mem_a20_key, mem_a20_alt;
 extern uint32_t rammask;
@@ -159,12 +177,45 @@ static sb_t *lr_state_sb(void) {
         return NULL;
 }
 
-/* The machines whose every device the state holds: Phase 1 is the AMI 486
- * (ALi 1429) with standard VGA, its floppies, a Sound Blaster up to the 16
- * or none, the standard IDE controller or none, no network card, and the 386
- * core (not the 8088/8086 one) */
+/* The machines whose every device the state holds: the AMI 486 (ALi 1429)
+ * and the ASUS P/I-P55TVP4 and P/I-P55T2P4 (430VX/HX, PIIX3, W83877F), with
+ * standard VGA, their floppies, a Sound Blaster up to the 16 or none, IDE or
+ * none, a serial Microsoft or PS/2 mouse, no network card, and the 386 core
+ * (not the 8088/8086 one) */
+/* the boards the state holds, and what they have besides the AT's devices */
+enum { LR_BOARD_NONE, LR_BOARD_ALI1429, LR_BOARD_PIIX_W83877 };
+
+static int lr_state_board(void) {
+        switch (romset) {
+        case ROM_AMI486:
+                return LR_BOARD_ALI1429;
+        case ROM_P55TVP4: /*430VX, PIIX3, W83877F*/
+        case ROM_P55T2P4: /*430HX, PIIX3, W83877F*/
+                return LR_BOARD_PIIX_W83877;
+        }
+        return LR_BOARD_NONE;
+}
+
+/* the mice the state holds: serial Microsoft and the PS/2 ones */
+static size_t lr_state_mouse(void **p, const lr_keep_t **keep) {
+        void *init;
+        *p = mouse_state(&init);
+        *keep = NULL;
+        if (!*p)
+                return 0;
+        if (init == mouse_serial_state_init())
+                return mouse_serial_state(keep);
+        if (init == mouse_ps2_state_init(0) || init == mouse_ps2_state_init(1))
+                return mouse_ps2_state();
+        return (size_t)-1;
+}
+
 int lr_state_supported(void) {
-        if (!models[model] || romset != ROM_AMI486)
+        void *mp;
+        const lr_keep_t *mk;
+        if (!models[model] || lr_state_board() == LR_BOARD_NONE)
+                return 0;
+        if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
         if (strcmp(video_get_internal_name(video_old_to_new(gfxcard)), "vga"))
                 return 0;
@@ -278,7 +329,10 @@ static void ss_timers(lr_ss_t *s) {
 }
 
 static void ss_memory(lr_ss_t *s) {
+        size_t n;
+        uint8_t *pages = mem_state_pages(&n);
         ss_tag(s, "MEM");
+        ss_raw(s, pages, n);
         ss_raw(s, ram, (size_t)mem_size * 1024);
         SS(s, mem_a20_key);
         SS(s, mem_a20_alt);
@@ -337,6 +391,49 @@ static void ss_chipset(lr_ss_t *s) {
                 ali1429_state(&aregs, &aindex);
                 ss_raw(s, aregs, 256);
                 SS(s, *aindex);
+        }
+        /* every chipset's registers: only the machine's own ones are used */
+        ss_raw(s, i430fx_state(), 256);
+        ss_raw(s, i430hx_state(), 256);
+        ss_raw(s, i430vx_state(), 256);
+        ss_raw(s, i430lx_state(), 256);
+        ss_raw(s, i440fx_state(), 256);
+        {
+                void *pp, *bm;
+                size_t ps, bms;
+                uint8_t *card, *card_ide, *rc;
+                int *routing, *active, *irqs, **regs, c;
+                piix_state(&pp, &ps, &card, &card_ide, &bm, &bms, &rc);
+                ss_raw(s, pp, ps);
+                ss_raw(s, card, 256);
+                ss_raw(s, card_ide, 256);
+                ss_raw(s, bm, bms);
+                ss_raw(s, rc, 1);
+                pci_state(&routing, &active, &irqs, (int **)&regs);
+                ss_raw(s, routing, 32 * sizeof(int));
+                ss_raw(s, active, 32 * sizeof(int));
+                ss_raw(s, irqs, 4 * sizeof(int));
+                for (c = 0; c < 6; c++)
+                        ss_raw(s, regs[c], sizeof(int));
+        }
+        {
+                size_t ws;
+                void *w = w83877tf_state(&ws);
+                ss_raw(s, w, ws);
+        }
+
+        ss_tag(s, "SER");
+        {
+                static const lr_keep_t skeep[] = {LR_KEEP(SERIAL, rcr_callback), LR_KEEP(SERIAL, rcr_callback_p),
+                                                  LR_KEEP(SERIAL, receive_timer), LR_KEEP_END};
+                void *mp;
+                const lr_keep_t *mk;
+                size_t ms;
+                ss_struct(s, &serial1, sizeof(serial1), skeep);
+                ss_struct(s, &serial2, sizeof(serial2), skeep);
+                ms = lr_state_mouse(&mp, &mk);
+                if (mp && ms && ms != (size_t)-1)
+                        ss_struct(s, mp, ms, mk);
         }
 
         ss_tag(s, "FDC");
@@ -468,7 +565,16 @@ int lr_state_load(const void *data, size_t size) {
                 return 0;
         /* what the state stands for, made again */
         cpu_state.ea_seg = &cpu_state.seg_ds;
-        ali1429_state_loaded();
+        mem_state_loaded();
+        switch (lr_state_board()) {
+        case LR_BOARD_ALI1429:
+                ali1429_state_loaded();
+                break;
+        case LR_BOARD_PIIX_W83877:
+                piix_state_loaded();
+                w83877tf_state_loaded();
+                break;
+        }
         mem_a20_recalc();
         pic_updatepending();
         flushmmucache();

@@ -1473,3 +1473,16 @@ uint32_t get_phys_virt, get_phys_phys;
 /* Save states: the A20 gate's state */
 int *mem_state_a20(void) { return &mem_a20_state; }
 #endif
+
+#ifdef __LIBRETRO__
+/* Save states: every page's read and write state (the chipsets' shadow RAM
+ * and SMRAM), and the mappings made again from them after a load */
+uint8_t *mem_state_pages(size_t *size) {
+        *size = sizeof(_mem_state);
+        return _mem_state;
+}
+void mem_state_loaded(void) {
+        mem_mapping_recalc(0, 0x100000000ULL);
+        flushmmucache();
+}
+#endif

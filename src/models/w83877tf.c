@@ -231,3 +231,18 @@ static void w83877_common_init(int chip, uint16_t base, uint8_t key) {
 
 void w83877f_init(uint16_t base, uint8_t key) { w83877_common_init(CHIP_W83877F, base, key); }
 void w83877tf_init(uint16_t base, uint8_t key) { w83877_common_init(CHIP_W83877TF, base, key); }
+
+#ifdef __LIBRETRO__
+/* Save states: the chip's registers; a load maps its configuration ports,
+ * the FDC, the parallel and the serial ports again from them */
+void *w83877tf_state(size_t *size) {
+        *size = sizeof(w83877tf_global);
+        return &w83877tf_global;
+}
+void w83877tf_state_loaded(void) {
+        if (w83877tf_global.regs[0x16] != 2)
+                w83877tf_write_reg(&w83877tf_global, 0x16, w83877tf_global.regs[0x16]);
+        else
+                w83877tf_write_reg(&w83877tf_global, 0x20, w83877tf_global.regs[0x20]);
+}
+#endif

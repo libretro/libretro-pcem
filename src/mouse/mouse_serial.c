@@ -89,3 +89,14 @@ void mouse_serial_close(void *p) {
 
 mouse_t mouse_serial_microsoft = {"Microsoft 2-button mouse (serial)", mouse_serial_init, mouse_serial_close, mouse_serial_poll,
                                   MOUSE_TYPE_SERIAL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the serial mouse, without its timer and port */
+void *mouse_serial_state_init(void) { return (void *)mouse_serial_init; }
+size_t mouse_serial_state(const lr_keep_t **keep) {
+        static const lr_keep_t k[] = {LR_KEEP(mouse_serial_t, mousedelay_timer), LR_KEEP(mouse_serial_t, serial), LR_KEEP_END};
+        *keep = k;
+        return sizeof(mouse_serial_t);
+}
+#endif

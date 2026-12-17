@@ -181,3 +181,9 @@ void i430hx_init() {
 void i430hx_reset() {
         i430hx_write(0, 0x59, 0xf, NULL); /*Should reset all PCI devices, but just set PAM0 to point to ROM for now*/
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration registers (the PAM shadow RAM settings come
+ * back with the memory states, mem_state_loaded()) */
+uint8_t *i430hx_state(void) { return card_i430hx; }
+#endif
