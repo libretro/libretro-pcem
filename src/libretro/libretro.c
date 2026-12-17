@@ -502,9 +502,12 @@ static struct retro_core_option_v2_definition lr_option_defs[] = {
          {{"1", "1 MB"}, {"2", "2 MB"}, {"4", "4 MB"}, {"8", "8 MB"}, {"16", "16 MB"}, {"32", "32 MB"}, {"64", "64 MB"},
           {"128", "128 MB"}, {"256", "256 MB"}, {NULL, NULL}},
          "16"},
+#ifndef PCEM_NO_JIT
+        /* not offered where there is no executable memory for it: iOS, tvOS, Switch */
         {"pcem_dynarec", "CPU Recompiler", NULL,
          "Runs 486 and later CPUs through PCem's recompiler instead of the interpreter, much faster.", NULL, "system",
          {{"enabled", NULL}, {"disabled", NULL}, {NULL, NULL}}, "enabled"},
+#endif
         {NULL, NULL, NULL, NULL, NULL, NULL, {{NULL, NULL}}, NULL},
 };
 
@@ -602,8 +605,12 @@ static void lr_write_options_config(const char *fn, const char *floppy) {
                 fprintf(f, "sndcard = %s\n", v);
         v = lr_get_option("pcem_mem");
         fprintf(f, "mem_size = %d\n", (v ? atoi(v) : 16) * 1024);
+#ifdef PCEM_NO_JIT
+        fprintf(f, "cpu_use_dynarec = 0\n");
+#else
         v = lr_get_option("pcem_dynarec");
         fprintf(f, "cpu_use_dynarec = %d\n", (!v || !strcmp(v, "enabled")) ? 1 : 0);
+#endif
         if (floppy)
                 fprintf(f, "disc_a = %s\n", floppy);
         fclose(f);

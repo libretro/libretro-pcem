@@ -1,9 +1,11 @@
 # PCem libretro core
 #
-#   make -C src -f Makefile.libretro [platform=unix|win|osx] [WITH_DYNAREC=0]
+#   make -C src -f Makefile.libretro [platform=unix|win|osx|ios-arm64|tvos-arm64|android-<abi>|libnx]
 #
 # The recompiler back end follows the compiler's target: x86_64, i686, aarch64
-# or 32-bit ARM. Other targets run the interpreter only.
+# or 32-bit ARM. On iOS, tvOS and Switch it is built but never run
+# (PCEM_NO_JIT): there is no executable memory for it, and the interpreter
+# emulates the CPU.
 
 CORE_DIR := ..
 TARGET_NAME := pcem
@@ -22,8 +24,6 @@ ifeq ($(platform),)
    endif
 endif
 
-TRIPLE := $(shell $(CC) -dumpmachine)
-
 include Makefile.common
 
 ifeq ($(platform), unix)
@@ -36,6 +36,61 @@ else ifeq ($(platform), osx)
    fpic := -fPIC
    LDFLAGS += -dynamiclib
    LIBS += -lpthread -lm
+   # The arm64 buildbot job cross-compiles: the target and SDK come from the
+   # environment
+   ifeq ($(CROSS_COMPILE),1)
+      APPLE_TARGET := -target $(LIBRETRO_APPLE_PLATFORM) -isysroot $(LIBRETRO_APPLE_ISYSROOT)
+      CFLAGS += $(APPLE_TARGET)
+      CXXFLAGS += $(APPLE_TARGET)
+      LDFLAGS += $(APPLE_TARGET)
+   endif
+else ifneq (,$(filter ios-arm64 tvos-arm64,$(platform)))
+   # iOS and tvOS give apps no memory that generated code can run from, so the
+   # CPU is emulated by the interpreter there (PCEM_NO_JIT)
+   ifeq ($(platform), tvos-arm64)
+      TARGET := $(TARGET_NAME)_libretro_tvos.dylib
+      IOSSDK ?= $(shell xcodebuild -version -sdk appletvos Path)
+      MINVER := -mappletvos-version-min=12.0
+   else
+      TARGET := $(TARGET_NAME)_libretro_ios.dylib
+      IOSSDK ?= $(shell xcodebuild -version -sdk iphoneos Path)
+      MINVER := -miphoneos-version-min=12.0
+   endif
+   CC := cc -arch arm64 -isysroot $(IOSSDK) $(MINVER)
+   CXX := c++ -arch arm64 -isysroot $(IOSSDK) $(MINVER)
+   fpic := -fPIC
+   LDFLAGS += -dynamiclib
+   LIBS += -lpthread -lm
+   PLATFORM_DEFINES := -DIOS -DPCEM_NO_JIT
+else ifneq (,$(filter android-%,$(platform)))
+   ANDROID_API ?= 21
+   ifeq ($(platform), android-arm)
+      ANDROID_TRIPLE := armv7a-linux-androideabi
+      PLATFORM_FLAGS := -march=armv7-a -mfpu=neon -mfloat-abi=softfp -marm
+   else ifeq ($(platform), android-arm64)
+      ANDROID_TRIPLE := aarch64-linux-android
+   else ifeq ($(platform), android-x86)
+      ANDROID_TRIPLE := i686-linux-android
+   else ifeq ($(platform), android-x86_64)
+      ANDROID_TRIPLE := x86_64-linux-android
+   else
+      $(error unknown Android platform $(platform))
+   endif
+   CC := $(ANDROID_NDK_LLVM)/bin/$(ANDROID_TRIPLE)$(ANDROID_API)-clang
+   CXX := $(ANDROID_NDK_LLVM)/bin/$(ANDROID_TRIPLE)$(ANDROID_API)-clang++
+   TARGET := $(TARGET_NAME)_libretro_android.so
+   fpic := -fPIC
+   LDFLAGS += -shared -static-libstdc++ -Wl,--version-script=link.T -Wl,--no-undefined
+   LIBS += -lm -llog
+else ifeq ($(platform), libnx)
+   # Switch: a static library that the buildbot links into RetroArch. There
+   # is no executable memory for the recompiler yet, so the interpreter runs
+   # the CPU (PCEM_NO_JIT)
+   include $(DEVKITPRO)/libnx/switch_rules
+   TARGET := $(TARGET_NAME)_libretro_libnx.a
+   STATIC_LINKING := 1
+   PLATFORM_FLAGS := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -fdata-sections
+   PLATFORM_DEFINES := -D__SWITCH__ -DHAVE_LIBNX -DPCEM_NO_JIT -I$(LIBNX)/include
 else ifneq (,$(findstring win,$(platform)))
    TARGET := $(TARGET_NAME)_libretro.dll
    LDFLAGS += -shared -static-libgcc -static-libstdc++ -Wl,--version-script=link.T -Wl,--no-undefined
@@ -47,12 +102,14 @@ else
    LIBS += -lpthread -lm
 endif
 
+TRIPLE := $(shell $(CC) $(APPLE_TARGET) -dumpmachine)
+
 ifeq ($(WITH_DYNAREC),1)
    ifneq (,$(findstring x86_64,$(TRIPLE)))
       SOURCES += $(PCEM_CODEGEN_X86_64)
    else ifneq (,$(filter i386% i486% i586% i686%,$(TRIPLE)))
       SOURCES += $(PCEM_CODEGEN_I386)
-   else ifneq (,$(findstring aarch64,$(TRIPLE)))
+   else ifneq (,$(or $(findstring aarch64,$(TRIPLE)),$(findstring arm64,$(TRIPLE))))
       SOURCES += $(PCEM_CODEGEN_ARM64)
    else ifneq (,$(findstring arm,$(TRIPLE)))
       SOURCES += $(PCEM_CODEGEN_ARM)
@@ -85,15 +142,19 @@ ifneq (,$(filter i386% i486% i586% i686%,$(TRIPLE)))
    OPTFLAGS += -msse2
 endif
 
-CFLAGS += $(OPTFLAGS) $(fpic) $(DEFINES) $(INCFLAGS) -fno-common -w
-CXXFLAGS += $(OPTFLAGS) $(fpic) $(DEFINES) $(INCFLAGS) -fno-common -w
+CFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
+CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(PLATFORM_DEFINES) $(INCFLAGS) -fno-common -w
 
 OBJECTS := $(patsubst %.cpp,%.o,$(patsubst %.cc,%.o,$(SOURCES:.c=.o)))
 
 all: $(TARGET)
 
 $(TARGET): $(OBJECTS)
+ifeq ($(STATIC_LINKING),1)
+	$(AR) rcs $@ $(OBJECTS)
+else
 	$(CXX) -o $@ $(OBJECTS) $(LDFLAGS) $(LIBS)
+endif
 
 %.o: %.c
 	$(CC) -c -o $@ $< $(CFLAGS)

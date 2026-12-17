@@ -7,6 +7,7 @@
 #include <windows.h>
 #endif
 
+#include <stdlib.h>
 #include "ibm.h"
 #include "codegen.h"
 #include "codegen_allocator.h"
@@ -26,7 +27,13 @@ int codegen_allocator_usage = 0;
 void codegen_allocator_init() {
         int c;
 
-#if defined WIN32 || defined _WIN32 || defined _WIN32
+#if defined(PCEM_NO_JIT)
+        /* No executable memory on this platform. The recompiler is never
+           entered (cpu_use_dynarec is forced off), but codegen_init() still
+           sets up its blocks, which the interpreter's reset and memory paths
+           touch, and the back end writes its routines here. */
+        mem_block_alloc = malloc(MEM_BLOCK_NR * MEM_BLOCK_SIZE);
+#elif defined WIN32 || defined _WIN32 || defined _WIN32
         mem_block_alloc = VirtualAlloc(NULL, MEM_BLOCK_NR * MEM_BLOCK_SIZE, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
         /* TODO: check deployment target: older Intel-based versions of macOS don't play
            nice with MAP_JIT. */
