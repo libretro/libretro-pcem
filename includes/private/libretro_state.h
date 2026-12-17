@@ -41,6 +41,11 @@ typedef struct lr_dev_state_t {
         /* a second structure of the device, saved after this one (its
          * hooks are this one's) */
         struct lr_dev_state_t *next;
+        /* the OPL chips the device has (opl_nr[] of opl_state_save()) */
+        int opl_n, opl_nr[2];
 } lr_dev_state_t;
+
+/* the state's writer and reader of a variable, for parts made of many */
+typedef void (*lr_raw_fn)(void *ctx, void *p, size_t n);
 
 #endif

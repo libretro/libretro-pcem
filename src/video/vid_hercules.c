@@ -7,6 +7,9 @@
 #include "timer.h"
 #include "video.h"
 #include "vid_hercules.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct hercules_t {
         mem_mapping_t mapping;
@@ -363,3 +366,26 @@ static device_config_t hercules_config[] = {{.name = "display_type",
 
 device_t hercules_device = {"Hercules", 0,    hercules_init,  hercules_close, NULL, hercules_speed_changed,
                             NULL,       NULL, hercules_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card and its 64 KB; a load maps its second page as
+ * its configuration register says */
+static void hercules_state_loaded(void *p) {
+        hercules_t *hercules = (hercules_t *)p;
+        if (hercules->ctrl2 & 2)
+                mem_mapping_set_addr(&hercules->mapping, 0xb0000, 0x10000);
+        else
+                mem_mapping_set_addr(&hercules->mapping, 0xb0000, 0x08000);
+        hercules_recalctimings(hercules);
+}
+void hercules_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(hercules_t, mapping), LR_KEEP(hercules_t, timer), LR_KEEP(hercules_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(hercules_t);
+        st->keep = keep;
+        st->buf[0] = ((hercules_t *)p)->vram;
+        st->buf_len[0] = 0x10000;
+        st->loaded = hercules_state_loaded;
+}
+#endif

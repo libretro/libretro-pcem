@@ -2,6 +2,9 @@
 #include <stdlib.h>
 #include <math.h>
 #include "ibm.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 #include "device.h"
 #include "io.h"
 #include "mem.h"
@@ -475,3 +478,23 @@ device_config_t cga_config[] = {
         {.type = -1}};
 
 device_t cga_device = {"CGA", 0, cga_standalone_init, cga_close, NULL, cga_speed_changed, NULL, NULL, cga_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its 16 KB; a composite one's colours made again
+ * from its mode */
+static void cga_state_loaded(void *p) {
+        cga_t *cga = (cga_t *)p;
+        if (cga->composite)
+                update_cga16_color(cga->cgamode);
+        cga_recalctimings(cga);
+}
+void cga_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(cga_t, mapping), LR_KEEP(cga_t, timer), LR_KEEP(cga_t, vram), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(cga_t);
+        st->keep = keep;
+        st->buf[0] = ((cga_t *)p)->vram;
+        st->buf_len[0] = 0x4000;
+        st->loaded = cga_state_loaded;
+}
+#endif

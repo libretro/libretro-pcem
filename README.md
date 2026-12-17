@@ -58,12 +58,13 @@ They make the machine when the content is not a `.cfg`. A change takes effect at
 
 Save states (and so rewind, run-ahead and netplay) work on these machines; on any other the core reports none, rather than a state that would not load back:
 
-- Boards: IBM AT, IBM XT Model 286, Compaq Portable II, Bull Micral 45, Tulip AT Compact, Epson PC AX, AX2e and AX3, AMI 286 clone and DTK 386SX clone (C&T NEAT), AMI 386DX clone and MR 386DX clone (OPTi 495), AMI 486 clone and AMI WinBIOS 486 (ALi 1429), Intel Advanced/EV and Advanced/ZP, Itautec Infoway Multimidia and Packard Bell PB570 (430FX), ASUS P/I-P55TVP4 (430VX), ASUS P/I-P55T2P4 (430HX), Epox P55-VA and Shuttle HOT-557 (430VX), Intel VS440FX (440FX), Gigabyte GA-686BX (440BX).
-- Graphics cards: VGA, Tseng ET4000AX, S3 Vision864 (Paradise Bahamas 64), Trio32 and Trio64 (Phoenix, Number Nine 9FX), ViRGE and ViRGE/DX, Cirrus Logic GD5428, GD5429, GD5430 and GD5434 (also the PB570's).
-- Sound: none, or a Sound Blaster from the 1.0 to the AWE32 (its sample RAM included), and a Gravis UltraSound; not the Game Blaster or the SSI-2001.
+- XT machines: IBM PC (where a tape is in its PZX file is not saved) and XT, the AMI, DTK, Generic, Juko, Phoenix and Hyundai Super-16 XT clones, Atari PC3, Commodore PC-10, Leading Edge Model M, NCR PC4i, Thomson TO16, Compaq Portable Plus and Deskpro.
+- AT boards: IBM AT, IBM XT Model 286, Compaq Portable II, Bull Micral 45, Tulip AT Compact, Epson PC AX, AX2e and AX3, AMI 286 clone and DTK 386SX clone (C&T NEAT), AMI 386DX clone and MR 386DX clone (OPTi 495), AMI 486 clone and AMI WinBIOS 486 (ALi 1429), Intel Advanced/EV and Advanced/ZP, Itautec Infoway Multimidia and Packard Bell PB570 (430FX), ASUS P/I-P55TVP4 (430VX), ASUS P/I-P55T2P4 (430HX), Epox P55-VA and Shuttle HOT-557 (430VX), Intel VS440FX (440FX), Gigabyte GA-686BX (440BX).
+- Graphics cards: MDA, Hercules, CGA (composite too), EGA, VGA, Tseng ET4000AX, S3 Vision864 (Paradise Bahamas 64), Trio32 and Trio64 (Phoenix, Number Nine 9FX), ViRGE and ViRGE/DX, Cirrus Logic GD5428, GD5429, GD5430 and GD5434 (also the PB570's).
+- Sound: none, an AdLib, or a Sound Blaster from the 1.0 to the AWE32 (its sample RAM included), and a Gravis UltraSound; not the Game Blaster or the SSI-2001.
 - 3dfx Voodoo: Voodoo Graphics, Obsidian SB50 and Voodoo 2, one card or two with SLI.
 - Disks: floppy drives, IDE hard disks and CD-ROM drives (the standard IDE controller, or the board's).
-- A serial Microsoft or a PS/2 mouse, no network card, and the 386 or later CPU emulation (not the 8088/8086 one of the XT class).
+- A serial Microsoft or a PS/2 mouse, and no network card.
 
 A state holds the machine's whole RAM and video memory, so with much memory states are large. It is made for the machine and the configuration it was saved on: one of another model, memory size, CPU or card is refused. Disk images are not in it, they stay as they are on disk; a state loaded after the guest wrote to a disk may not match what is on it.
 

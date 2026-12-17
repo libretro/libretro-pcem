@@ -26,6 +26,9 @@
 #include "x86.h"
 #include "device.h"
 #include "pzx.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 char cassettefn[256];
 
@@ -145,3 +148,15 @@ static void cassette_close(void *p) {
 }
 
 device_t cassette_device = {"Cassette", 0, cassette_init, cassette_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the motor and the cycle count of the last poll; where a
+ * tape is in its PZX file is not saved */
+void cassette_state(void *p, lr_dev_state_t *st) {
+        cassette_t *cas = (cassette_t *)p;
+        st->buf[0] = &cas->motor;
+        st->buf_len[0] = sizeof(cas->motor);
+        st->buf[1] = &cas->cycles_last;
+        st->buf_len[1] = sizeof(cas->cycles_last);
+}
+#endif

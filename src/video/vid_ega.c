@@ -8,6 +8,9 @@
 #include "timer.h"
 #include "video.h"
 #include "vid_ega.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 extern uint8_t edatlookup[4][4];
 
@@ -1121,3 +1124,39 @@ static device_config_t ega_config[] = {
 device_t ega_device = {
         "EGA",     0, ega_standalone_init, ega_close, ega_standalone_available, ega_speed_changed, NULL, ega_add_status_info,
         ega_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its 256 KB and the switch it reads back; a load
+ * maps its window and picks its palette table as the registers say */
+static void ega_state_loaded(void *p) {
+        ega_t *ega = (ega_t *)p;
+        switch (ega->gdcreg[6] & 0xc) {
+        case 0x0:
+                mem_mapping_set_addr(&ega->mapping, 0xa0000, 0x20000);
+                break;
+        case 0x4:
+                mem_mapping_set_addr(&ega->mapping, 0xa0000, 0x10000);
+                break;
+        case 0x8:
+                mem_mapping_set_addr(&ega->mapping, 0xb0000, 0x08000);
+                break;
+        case 0xc:
+                mem_mapping_set_addr(&ega->mapping, 0xb8000, 0x08000);
+                break;
+        }
+        ega->pallook = ega->vres ? pallook16 : pallook64;
+        ega_recalctimings(ega);
+}
+void ega_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(ega_t, mapping), LR_KEEP(ega_t, bios_rom), LR_KEEP(ega_t, pallook),
+                                         LR_KEEP(ega_t, timer),   LR_KEEP(ega_t, vram),     LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(ega_t);
+        st->keep = keep;
+        st->buf[0] = ((ega_t *)p)->vram;
+        st->buf_len[0] = 0x40000;
+        st->buf[1] = &egaswitchread;
+        st->buf_len[1] = sizeof(egaswitchread);
+        st->loaded = ega_state_loaded;
+}
+#endif

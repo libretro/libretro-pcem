@@ -103,6 +103,16 @@ void nvr_state(void *p, lr_dev_state_t *st);
 void gus_state(void *p, lr_dev_state_t *st);
 void voodoo_state(void *p, lr_dev_state_t *st);
 extern device_t gus_device, voodoo_device, sb_awe32_device;
+void cpu_808x_state(lr_raw_fn f, void *ctx);
+void keyboard_xt_state(lr_dev_state_t *st);
+void cga_state(void *p, lr_dev_state_t *st);
+void mda_state(void *p, lr_dev_state_t *st);
+void hercules_state(void *p, lr_dev_state_t *st);
+void ega_state(void *p, lr_dev_state_t *st);
+void adlib_state(void *p, lr_dev_state_t *st);
+void cassette_state(void *p, lr_dev_state_t *st);
+extern device_t cga_device, mda_device, hercules_device, ega_device, adlib_device, cassette_device;
+extern int nmi_mask;
 void intel_flash_state(void *p, lr_dev_state_t *st);
 extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
 extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
@@ -183,7 +193,11 @@ static void ss_struct(lr_ss_t *s, void *obj, size_t size, const lr_keep_t *keep)
                 ss_raw(s, obj, size);
 }
 
-/* a device's or a chip's state: its structure, then its buffers */
+/* a part's variable, through lr_raw_fn */
+static void ss_raw_cb(void *ctx, void *p, size_t n) { ss_raw((lr_ss_t *)ctx, p, n); }
+
+/* a device's or a chip's state: its structure, then its buffers, then its
+ * OPL chips from their registers */
 static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
         for (; st; st = st->next) {
                 int c;
@@ -192,6 +206,14 @@ static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
                 for (c = 0; c < 4; c++)
                         if (st->buf[c])
                                 ss_raw(s, st->buf[c], st->buf_len[c]);
+                for (c = 0; c < st->opl_n; c++) {
+                        opl_state_t opl;
+                        if (!s->load)
+                                opl_state_save(st->opl_nr[c], &opl);
+                        SS(s, opl);
+                        if (s->load && s->buf && s->ok)
+                                opl_state_load(st->opl_nr[c], &opl);
+                }
         }
 }
 
@@ -223,10 +245,11 @@ static sb_t *lr_state_sb(void) {
  * the devices of lr_state_devices[] (graphics cards: VGA, ET4000AX, S3
  * Vision864, Trio32/64 and ViRGE, ViRGE/DX, Cirrus Logic GD5428 to GD5434; a Sound Blaster up
  * to the 16 or an AWE32, a Gravis UltraSound, a 3dfx Voodoo; IDE or none), a serial Microsoft or PS/2 mouse, no
- * network card, and the 386 core (not the 8088/8086 one) */
+ * network card */
 /* the boards, by what they have besides the AT's devices */
 enum {
         LR_BOARD_NONE,
+        LR_BOARD_XT,              /*an XT: 8088/8086, its keyboard controller*/
         LR_BOARD_AT,              /*nothing else*/
         LR_BOARD_NEAT,            /*C&T NEAT*/
         LR_BOARD_OPTI495,         /*OPTi 82C495*/
@@ -241,6 +264,23 @@ enum {
 
 static int lr_state_board(void) {
         switch (romset) {
+        case ROM_IBMPC:
+        case ROM_IBMXT:
+        case ROM_AMIXT:
+        case ROM_ATARIPC3:
+        case ROM_CBM_PC10:
+        case ROM_DTKXT:
+        case ROM_GENXT:
+        case ROM_HYUNDAI_SUPER16T:
+        case ROM_HYUNDAI_SUPER16TE:
+        case ROM_JUKOPC:
+        case ROM_LEDGE_MODELM:
+        case ROM_NCR_PC4I:
+        case ROM_PXXT:
+        case ROM_TO16_PC:
+        case ROM_COMPAQ_PIP:
+        case ROM_DESKPRO:
+                return LR_BOARD_XT;
         case ROM_IBMAT:
         case ROM_IBMXT286:
         case ROM_COMPAQ_PII:
@@ -292,6 +332,12 @@ static const struct {
         lr_dev_state_fn fn;
 } lr_state_devices[] = {
         {&vga_device, vga_state},
+        {&cga_device, cga_state},
+        {&mda_device, mda_state},
+        {&hercules_device, hercules_state},
+        {&ega_device, ega_state},
+        {&adlib_device, adlib_state},
+        {&cassette_device, cassette_state},
         {&et4000_device, et4000_state},
         {&s3_bahamas64_device, s3_state},
         {&s3_9fx_device, s3_state},
@@ -370,8 +416,6 @@ int lr_state_supported(void) {
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
         if (SSI2001 || GAMEBLASTER)
-                return 0;
-        if (sound_card_current && !lr_state_sb())
                 return 0;
         /* empty when the .cfg names none */
         if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
@@ -454,6 +498,8 @@ static void ss_cpu(lr_ss_t *s) {
         for (c = 0; c < 7; c++)
                 ss_raw(s, ccr[c], 1);
         SS(s, *cyrix_addr);
+        /* the 8088/8086 core's own (XT machines; unused on the others) */
+        cpu_808x_state(ss_raw_cb, s);
 }
 
 static void ss_timers(lr_ss_t *s) {
@@ -517,6 +563,13 @@ static void ss_chipset(lr_ss_t *s) {
         ss_raw(s, stat_rq, 1);
 
         ss_tag(s, "KBD");
+        {
+                lr_dev_state_t xst;
+                memset(&xst, 0, sizeof(xst));
+                keyboard_xt_state(&xst);
+                ss_dev(s, &xst);
+        }
+        SS(s, nmi_mask);
         p = keyboard_at_state(&size, &keep);
         ss_struct(s, p, size, keep);
         keyboard_at_state_queues(&kctrl, &kcs, &kce, &kkey, &kks, &kke);
