@@ -16,6 +16,10 @@
 #include <string.h>
 #include <errno.h>
 #include <time.h>
+#ifndef _WIN32
+/* GLib's headers bring in <signal.h>, which libslirp's fork_exec relies on */
+#include <signal.h>
+#endif
 
 #ifdef _WIN32
 #define G_OS_WIN32 1
