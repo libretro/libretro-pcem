@@ -865,6 +865,54 @@ static void lr_make_dirs(void) {
         }
 }
 
+/* A machine's first start: its CMOS came from no file of its own, so it
+ * holds a default model's settings (or nothing), and the BIOS would stop at
+ * a CMOS error until F1 or Setup. The core sets what it knows, as Setup
+ * would: the hard disks the machine has (user type 47 with their geometry,
+ * or none), the memory, and a valid clock, then the checksum. AT CMOS only
+ * (bytes 0x10-0x2d, checksum at 0x2e); PS/2 and MCA models keep theirs. */
+extern int nvr_not_own;
+
+static void lr_fill_cmos(void) {
+        int d, sum, ext;
+        if (!nvr_not_own || !models[model] || !(models[model]->flags & MODEL_AT) ||
+            (models[model]->flags & (MODEL_PS2 | MODEL_MCA)))
+                return;
+        nvrram[0x12] = 0;
+        for (d = 0; d < 2; d++) {
+                uint8_t *p = &nvrram[d ? 0x24 : 0x1b];
+                int on = strcmp(hdd_controller_name, "none") && ide_fn[d][0] && hdc[d].tracks && hdc[d].hpc && hdc[d].spt;
+                nvrram[0x19 + d] = on ? 47 : 0;
+                if (on) {
+                        nvrram[0x12] |= d ? 0x0f : 0xf0;
+                        p[0] = hdc[d].tracks & 0xff;
+                        p[1] = hdc[d].tracks >> 8;
+                        p[2] = hdc[d].hpc;
+                        p[3] = p[4] = 0xff; /* no write precompensation */
+                        p[5] = hdc[d].hpc > 8 ? 8 : 0;
+                        p[6] = hdc[d].tracks & 0xff; /* landing zone */
+                        p[7] = hdc[d].tracks >> 8;
+                        p[8] = hdc[d].spt;
+                }
+        }
+        /* base memory 640 KB, the rest extended (in KB, at most 63 MB) */
+        ext = mem_size - 1024;
+        if (ext < 0)
+                ext = 0;
+        if (ext > 0xfc00)
+                ext = 0xfc00;
+        nvrram[0x15] = 640 & 0xff;
+        nvrram[0x16] = 640 >> 8;
+        nvrram[0x17] = nvrram[0x30] = ext & 0xff;
+        nvrram[0x18] = nvrram[0x31] = ext >> 8;
+        nvrram[0x0d] = 0x80; /* the clock is valid */
+        nvrram[0x0e] = 0;    /* and so were the last POST's checks */
+        for (sum = 0, d = 0x10; d <= 0x2d; d++)
+                sum += nvrram[d];
+        nvrram[0x2e] = sum >> 8;
+        nvrram[0x2f] = sum & 0xff;
+}
+
 /* The default CMOS settings of the machines (and the EEPROMs PCem keeps with
  * them), from the repository's nvr/ folder, which standalone PCem ships next
  * to its executable: without them an AT machine's first start stops at its
@@ -1062,6 +1110,7 @@ bool retro_load_game(const struct retro_game_info *game) {
         }
         loadbios();
         resetpchard();
+        lr_fill_cmos();
         midi_init();
 
         /* The discs the machine started with: those of the content, or of
@@ -1142,6 +1191,7 @@ void retro_reset(void) {
                         lr_message("PCem: that graphics card's ROMs are not in system/pcem/roms", 600);
         }
         resetpchard();
+        lr_fill_cmos();
 }
 
 void retro_run(void) {
