@@ -146,7 +146,7 @@ int lr_state_supported(void) {
                 return 0;
         if (sound_card_current || GUS || SSI2001 || GAMEBLASTER || voodoo_enabled)
                 return 0;
-        if (strcmp(hdd_controller_name, "none"))
+        if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none")) /* empty when the .cfg names none */
                 return 0;
         if (!lr_device_priv(&vga_device))
                 return 0;
