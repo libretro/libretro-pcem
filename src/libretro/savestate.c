@@ -99,6 +99,7 @@ void et4000_state(void *p, lr_dev_state_t *st);
 void s3_state(void *p, lr_dev_state_t *st);
 void gd5429_state(void *p, lr_dev_state_t *st);
 void s3_virge_state(void *p, lr_dev_state_t *st);
+void nvr_state(void *p, lr_dev_state_t *st);
 void intel_flash_state(void *p, lr_dev_state_t *st);
 extern device_t et4000_device, s3_bahamas64_device, s3_9fx_device, s3_phoenix_trio32_device, s3_phoenix_trio64_device;
 extern device_t gd5428_device, gd5429_device, gd5430_device, gd5430_pb570_device, gd5434_device, gd5434_pb520r_device;
@@ -108,6 +109,9 @@ extern device_t gameport_device, gameport_201_device;
 extern device_t s3_virge_device, s3_virge_375_device;
 
 extern int mem_a20_key, mem_a20_alt;
+extern uint8_t mouse_queue[16];
+extern int mouse_queue_start, mouse_queue_end;
+extern int speaker_enable;
 extern uint32_t rammask;
 extern int nvraddr;
 extern uint64_t tsc_read_offset;
@@ -302,7 +306,7 @@ static const struct {
         {&intel_flash_bxb_device, intel_flash_state},
         {&intel_flash_28fb200bxt_device, intel_flash_state},
         {&intel_flash_28f002bc_device, intel_flash_state},
-        {&nvr_device, NULL},
+        {&nvr_device, nvr_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -515,6 +519,14 @@ static void ss_chipset(lr_ss_t *s) {
         ss_raw(s, kkey, 16);
         ss_raw(s, kks, sizeof(int));
         ss_raw(s, kke, sizeof(int));
+        ss_raw(s, mouse_queue, sizeof(mouse_queue));
+        SS(s, mouse_queue_start);
+        SS(s, mouse_queue_end);
+        /* port 61h: the speaker's gates and the refresh bit */
+        SS(s, ppi);
+        SS(s, speakon);
+        SS(s, ppispeakon);
+        SS(s, speaker_enable);
 
         ss_tag(s, "NVR");
         SS(s, nvrram);

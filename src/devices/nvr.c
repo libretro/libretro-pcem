@@ -14,6 +14,9 @@
 #include "nmi.h"
 #include "t1000.h"
 #include "x86.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 int oldromset;
 int nvrmask = 63;
@@ -817,3 +820,19 @@ static void nvr_close(void *p) {
 }
 
 device_t nvr_device = {"Motorola MC146818 RTC", 0, nvr_init, nvr_close, NULL, nvr_speed_changed, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: where the RTC is in its second and whether an update is in
+ * progress (UIP), else a load in the middle of one leaves UIP set for good
+ * and a BIOS waiting for it hangs (the registers, the address and the clock
+ * are saved with the NVR section) */
+void nvr_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(nvr_t, rtc_timer), LR_KEEP(nvr_t, onesec_timer),
+                                         LR_KEEP(nvr_t, update_end_timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(nvr_t);
+        st->keep = keep;
+        st->buf[0] = &nvr_update_status;
+        st->buf_len[0] = sizeof(nvr_update_status);
+}
+#endif
