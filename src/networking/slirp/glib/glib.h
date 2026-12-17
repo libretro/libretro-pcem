@@ -19,6 +19,12 @@
 #ifndef _WIN32
 /* GLib's headers bring in <signal.h>, which libslirp's fork_exec relies on */
 #include <signal.h>
+#else
+/* and on Windows <io.h> and <fcntl.h>: open, read, lseek and close, for the
+ * TFTP server and the sockets (GCC 14 and later stop at an implicit
+ * declaration) */
+#include <io.h>
+#include <fcntl.h>
 #endif
 
 #ifdef _WIN32
