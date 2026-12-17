@@ -1039,11 +1039,12 @@ bool retro_load_game(const struct retro_game_info *game) {
         midi_init();
 
         /* The discs the machine started with: those of the content, or of
-         * the .cfg, which the list then begins with */
+         * the .cfg, which the list then begins with; its CD image also when
+         * the .cfg has the drive empty, as a disc ejected last time leaves it */
         if (!lr_from_options) {
                 if (discfns[0][0])
                         lr_add_image(discfns[0]);
-                if (cdrom_drive == CDROM_IMAGE && image_path[0])
+                if (image_path[0])
                         lr_add_image(image_path);
         }
         {
