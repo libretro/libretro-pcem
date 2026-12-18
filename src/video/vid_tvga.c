@@ -10,6 +10,9 @@
 #include "vid_svga_render.h"
 #include "vid_tkd8001_ramdac.h"
 #include "vid_tvga.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 enum { TVGA_8900D = 0x33, TVGA_9000 = 0x23 };
 
@@ -415,3 +418,24 @@ device_t tvga8900d_device = {
 device_t tvga9000b_device = {
         "Trident TVGA 9000B", 0,   tvga9000b_init, tvga_close, tvga9000b_available, tvga_speed_changed, tvga_force_redraw,
         tvga_add_status_info, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the card and its video memory; a load sets its banks again */
+void svga_state_loaded(svga_t *svga);
+static void tvga_state_loaded(void *p) {
+        tvga_t *tvga = (tvga_t *)p;
+        svga_state_loaded(&tvga->svga);
+        tvga_recalcbanking(tvga);
+}
+void tvga_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(tvga_t, linear_mapping), LR_KEEP(tvga_t, accel_mapping),
+                                         LR_KEEP_SVGA(tvga_t, svga), LR_KEEP(tvga_t, bios_rom), LR_KEEP_END};
+        tvga_t *tvga = (tvga_t *)p;
+        st->p = p;
+        st->size = sizeof(tvga_t);
+        st->keep = keep;
+        st->buf[0] = tvga->svga.vram;
+        st->buf_len[0] = tvga->svga.vram_max;
+        st->loaded = tvga_state_loaded;
+}
+#endif

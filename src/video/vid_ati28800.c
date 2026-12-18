@@ -10,6 +10,9 @@
 #include "vid_ati_eeprom.h"
 #include "vid_svga.h"
 #include "vid_svga_render.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct ati28800_t {
         svga_t svga;
@@ -518,3 +521,21 @@ device_t ati28800k_spc6033p_device = {"SVB-6120A",
                                       ati28800_speed_changed,
                                       ati28800_force_redraw,
                                       ati28800k_add_status_info};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its EEPROM's state and its video memory (the
+ * ATI-28800; not the Korean ones, whose font ports are not mapped again) */
+void svga_state_loaded(svga_t *svga);
+static void ati28800_state_loaded(void *p) { svga_state_loaded(&((ati28800_t *)p)->svga); }
+void ati28800_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(ati28800_t, svga), LR_KEEP(ati28800_t, eeprom.fn),
+                                         LR_KEEP(ati28800_t, bios_rom), LR_KEEP_END};
+        ati28800_t *ati28800 = (ati28800_t *)p;
+        st->p = p;
+        st->size = sizeof(ati28800_t);
+        st->keep = keep;
+        st->buf[0] = ati28800->svga.vram;
+        st->buf_len[0] = ati28800->svga.vram_max;
+        st->loaded = ati28800_state_loaded;
+}
+#endif

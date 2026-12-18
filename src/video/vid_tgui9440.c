@@ -12,6 +12,9 @@
 #include "vid_svga_render.h"
 #include "vid_tkd8001_ramdac.h"
 #include "vid_tgui9440.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 /*TGUI9400CXi has extended write modes, controlled by extended GDC registers :
 
@@ -1894,3 +1897,45 @@ device_t tgui9440_device = {"Trident TGUI 9440", 0,
                             tgui9440_available,  tgui_speed_changed,
                             tgui_force_redraw,   tgui_add_status_info,
                             tgui9440_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card and its video memory. The blitter's FIFO thread is
+ * let finish first, so the FIFO is empty: its entries and indices stay as
+ * they are. A load maps the card's windows again from its registers. */
+void svga_state_loaded(svga_t *svga);
+static void tgui_state_idle(void *p) {
+        tgui_t *tgui = (tgui_t *)p;
+        while (!FIFO_EMPTY || tgui->blitter_busy) {
+                wake_fifo_thread(tgui);
+                thread_wait_event(tgui->fifo_not_full_event, 1);
+        }
+}
+static void tgui_state_loaded(void *p) {
+        tgui_t *tgui = (tgui_t *)p;
+        svga_state_loaded(&tgui->svga);
+        tgui_recalcmapping(tgui);
+}
+void tgui_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(tgui_t, linear_mapping),
+                                         LR_KEEP(tgui_t, accel_mapping),
+                                         LR_KEEP(tgui_t, bios_rom),
+                                         LR_KEEP_SVGA(tgui_t, svga),
+                                         LR_KEEP(tgui_t, fifo),
+                                         LR_KEEP(tgui_t, fifo_read_idx),
+                                         LR_KEEP(tgui_t, fifo_write_idx),
+                                         LR_KEEP(tgui_t, fifo_thread),
+                                         LR_KEEP(tgui_t, wake_fifo_thread),
+                                         LR_KEEP(tgui_t, fifo_not_full_event),
+                                         LR_KEEP(tgui_t, blitter_busy),
+                                         LR_KEEP(tgui_t, write_blitter),
+                                         LR_KEEP_END};
+        tgui_t *tgui = (tgui_t *)p;
+        st->p = p;
+        st->size = sizeof(tgui_t);
+        st->keep = keep;
+        st->buf[0] = tgui->svga.vram;
+        st->buf_len[0] = tgui->svga.vram_max;
+        st->idle = tgui_state_idle;
+        st->loaded = tgui_state_loaded;
+}
+#endif

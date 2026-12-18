@@ -6,6 +6,9 @@
 #include "scat.h"
 #include "x86.h"
 #include "nmi.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t scat_regs[256];
 static int scat_index;
@@ -1400,3 +1403,49 @@ void scatsx_init() {
         scat_memmap_state_update();
         scat_shadow_state_update();
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers, the EMS page registers and port 92h. A load
+ * makes again what they stand for, as their writes do: the EMS ports, the
+ * CPU's speed and wait states, the extended memory boundary, the ROM chip
+ * selects, the shadow RAM and the memory map with its EMS pages. */
+static void scat_state_loaded(void *p) {
+        uint8_t eb = scat_regs[SCAT_EXTENDED_BOUNDARY], pm = scat_regs[SCAT_POWER_MANAGEMENT];
+        uint8_t ems = scat_regs[SCAT_EMS_CONTROL];
+
+        io_removehandler(0x0208, 0x0003, scat_read, NULL, NULL, scat_write, NULL, NULL, NULL);
+        io_removehandler(0x0218, 0x0003, scat_read, NULL, NULL, scat_write, NULL, NULL, NULL);
+        if (ems & 0x40)
+                io_sethandler((ems & 1) ? 0x0218 : 0x0208, 0x0003, scat_read, NULL, NULL, scat_write, NULL, NULL, NULL);
+
+        cpu_set_nonturbo_divider((pm & 0xc) > 0 ? 1 << ((pm & 0xc) >> 2) : 0);
+        if ((scat_regs[SCAT_VERSION] & 0xF0) == 0) {
+                cpu_waitstates = (scat_regs[SCAT_DRAM_CONFIGURATION] & 0x70) == 0 ? 1 : 2;
+                cpu_update_waitstates();
+                scat_set_xms_bound(eb & ((scat_regs[SCAT_VERSION] < 4) ? 0x0f : 0x4f));
+        } else
+                scat_set_xms_bound(eb & 0x1f);
+        mem_set_mem_state(0x40000, 0x60000,
+                          (eb & 0x20) ? MEM_READ_EXTERNAL | MEM_WRITE_EXTERNAL : MEM_READ_INTERNAL | MEM_WRITE_INTERNAL);
+        scat_romcs_state_update(scat_regs[SCAT_ROM_ENABLE]);
+        scat_shadow_state_update();
+        scat_memmap_state_update();
+        flushmmucache();
+}
+static lr_dev_state_t scat_state_more;
+void scat_state(lr_dev_state_t *st) {
+        st->buf[0] = scat_regs;
+        st->buf_len[0] = sizeof(scat_regs);
+        st->buf[1] = &scat_index;
+        st->buf_len[1] = sizeof(scat_index);
+        st->buf[2] = scat_stat;
+        st->buf_len[2] = sizeof(scat_stat);
+        st->buf[3] = &scat_port_92;
+        st->buf_len[3] = sizeof(scat_port_92);
+        memset(&scat_state_more, 0, sizeof(scat_state_more));
+        scat_state_more.buf[0] = &scat_ems_reg_2xA;
+        scat_state_more.buf_len[0] = sizeof(scat_ems_reg_2xA);
+        st->next = &scat_state_more;
+        st->loaded = scat_state_loaded;
+}
+#endif

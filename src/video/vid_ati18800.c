@@ -9,6 +9,9 @@
 #include "vid_ati18800.h"
 #include "vid_ati_eeprom.h"
 #include "vid_svga.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct ati18800_t {
         svga_t svga;
@@ -280,3 +283,20 @@ device_t ati_ega_wonder_800_device = {"ATI EGA Wonder 800+",    0,
                                       ega_wonder_800_init,      ati18800_close,
                                       ega_wonder_800_available, ati18800_speed_changed,
                                       ati18800_force_redraw,    ati18800_add_status_info};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its EEPROM's state and its video memory */
+void svga_state_loaded(svga_t *svga);
+static void ati18800_state_loaded(void *p) { svga_state_loaded(&((ati18800_t *)p)->svga); }
+void ati18800_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(ati18800_t, svga), LR_KEEP(ati18800_t, eeprom.fn),
+                                         LR_KEEP(ati18800_t, bios_rom), LR_KEEP_END};
+        ati18800_t *ati18800 = (ati18800_t *)p;
+        st->p = p;
+        st->size = sizeof(ati18800_t);
+        st->keep = keep;
+        st->buf[0] = ati18800->svga.vram;
+        st->buf_len[0] = ati18800->svga.vram_max;
+        st->loaded = ati18800_state_loaded;
+}
+#endif
