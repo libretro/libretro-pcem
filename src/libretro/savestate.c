@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 3
+#define LR_STATE_VERSION 4
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -111,6 +111,11 @@ extern device_t voodoo_banshee_device, creative_voodoo_banshee_device, voodoo_3_
 extern device_t tvga8900d_device, tvga9000b_device, ati28800_device, ati18800_device, ati_ega_wonder_800_device,
         tgui9400cxi_device, tgui9440_device, mach64gx_device, mach64vt2_device, millennium_device;
 void headland_state(lr_dev_state_t *st);
+void laserxt_state(lr_dev_state_t *st);
+void jim_state(lr_dev_state_t *st);
+void xi8088_state(void *p, lr_dev_state_t *st);
+void zenith_scratchpad_state(void *p, lr_dev_state_t *st);
+extern device_t zenith_scratchpad_device, xi8088_device;
 void sst_39sf010_state(void *p, lr_dev_state_t *st);
 extern device_t sis496_device, sst_39sf010_device;
 void serial1_remove(void);
@@ -296,7 +301,8 @@ enum {
         LR_BOARD_PB520R,          /*430LX, SIO, CMD640, 82091AA*/
         LR_BOARD_MVP3,            /*VIA MVP3, VT82C586B, W83877TF*/
         LR_BOARD_SCAT,            /*C&T SCAT or SCATsx*/
-        LR_BOARD_HEADLAND         /*Headland HT18*/
+        LR_BOARD_HEADLAND,        /*Headland HT18*/
+        LR_BOARD_LASERXT          /*an XT with the Laser XT's EMS*/
 };
 
 static int lr_state_board(void) {
@@ -317,7 +323,13 @@ static int lr_state_board(void) {
         case ROM_TO16_PC:
         case ROM_COMPAQ_PIP:
         case ROM_DESKPRO:
+        case ROM_XI8088:
+        case ROM_EUROPC:
+        case ROM_ZD_SUPERS:
                 return LR_BOARD_XT;
+        case ROM_LTXT:
+        case ROM_LXT3:
+                return LR_BOARD_LASERXT;
         case ROM_IBMAT:
         case ROM_IBMXT286:
         case ROM_COMPAQ_PII:
@@ -443,6 +455,8 @@ static const struct {
         {&sst_39sf010_device, sst_39sf010_state},
         {&sis496_device, sis496_state},
         {&nvr_device, nvr_state},
+        {&zenith_scratchpad_device, zenith_scratchpad_state},
+        {&xi8088_device, xi8088_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -699,7 +713,7 @@ static void ss_chipset(lr_ss_t *s) {
                         neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
-                        headland_state};
+                        headland_state,     laserxt_state,     jim_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -875,6 +889,9 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_HEADLAND:
                 lr_state_part_hook(headland_state, 2);
+                break;
+        case LR_BOARD_LASERXT:
+                lr_state_part_hook(laserxt_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

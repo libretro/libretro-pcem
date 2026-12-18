@@ -62,3 +62,19 @@ static device_config_t xi8088_config[] = {
         {.type = -1}};
 
 device_t xi8088_device = {"Xi8088", 0, xi8088_init, NULL, NULL, NULL, NULL, NULL, xi8088_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the turbo register and settings; a load sets the speed */
+static void xi8088_state_loaded(void *p) {
+        if (xi8088.turbo_setting)
+                cpu_set_turbo(xi8088.turbo ? 1 : 0);
+}
+void xi8088_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(xi8088_t);
+        st->keep = keep;
+        st->loaded = xi8088_state_loaded;
+}
+#endif

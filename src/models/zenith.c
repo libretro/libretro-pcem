@@ -26,3 +26,12 @@ static void zenith_scratchpad_close(void *p) { free(p); }
 
 device_t zenith_scratchpad_device = {
         "Zenith scratchpad RAM", 0, zenith_scratchpad_init, zenith_scratchpad_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the scratchpad RAM */
+void zenith_scratchpad_state(void *p, lr_dev_state_t *st) {
+        st->buf[0] = (uint8_t *)p;
+        st->buf_len[0] = 0x4000;
+}
+#endif

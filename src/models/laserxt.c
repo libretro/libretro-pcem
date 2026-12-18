@@ -135,3 +135,30 @@ void laserxt_init() {
         }
         mem_set_mem_state(0x0a0000, 0x60000, MEM_READ_EXTERNAL | MEM_WRITE_EXTERNAL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the EMS page and control registers and the turbo register; a
+ * load writes them again, which maps the EMS windows and sets the speed */
+static void laserxt_state_loaded(void *p) {
+        int page[4], control[4], c;
+        memcpy(page, laserxt_emspage, sizeof(page));
+        memcpy(control, laserxt_emscontrol, sizeof(control));
+        for (c = 0; c < 4; c++)
+                laserxt_write(0x0209 | (c << 14), control[c], NULL);
+        for (c = 0; c < 4; c++)
+                laserxt_write(0x0208 | (c << 14), page[c], NULL);
+        laserxt_write(0x01f0, laserxt_turbo, NULL);
+}
+void laserxt_state(lr_dev_state_t *st) {
+        st->buf[0] = laserxt_emspage;
+        st->buf_len[0] = sizeof(laserxt_emspage);
+        st->buf[1] = laserxt_emscontrol;
+        st->buf_len[1] = sizeof(laserxt_emscontrol);
+        st->buf[2] = &laserxt_turbo;
+        st->buf_len[2] = sizeof(laserxt_turbo);
+        st->buf[3] = &laserxt_ems_baseaddr_index;
+        st->buf_len[3] = sizeof(laserxt_ems_baseaddr_index);
+        st->loaded = laserxt_state_loaded;
+}
+#endif
