@@ -199,3 +199,14 @@ void cms_close(void *p) {
 }
 
 device_t cms_device = {"Creative Music System / Game Blaster", 0, cms_init, cms_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, as it is (no pointers) */
+void cms_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(cms_t);
+        st->keep = keep;
+}
+#endif

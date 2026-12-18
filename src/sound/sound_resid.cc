@@ -95,3 +95,20 @@ void sid_fillbuf(int16_t *buf, int len, void *p) {
 
         fillbuf2(x, buf, len);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the SID's registers, oscillators and envelopes, as reSID
+ * reads and writes them (its filter's integrators are not in them) */
+size_t sid_state_size(void) { return sizeof(SIDFP::State) + sizeof(int16_t); }
+void sid_state_get(void *p, void *buf) {
+        SIDFP::State state = psid->sid->read_state();
+        memcpy(buf, &state, sizeof(state));
+        memcpy((char *)buf + sizeof(state), &psid->last_sample, sizeof(int16_t));
+}
+void sid_state_set(void *p, const void *buf) {
+        SIDFP::State state;
+        memcpy(&state, buf, sizeof(state));
+        psid->sid->write_state(state);
+        memcpy(&psid->last_sample, (const char *)buf + sizeof(state), sizeof(int16_t));
+}
+#endif

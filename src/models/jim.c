@@ -81,3 +81,14 @@ void jim_init() {
         europc_rtc.dat[0xD] = viddat; /*Checksum*/
         io_sethandler(0x250, 0x10, readjim, NULL, NULL, writejim, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the JIM's registers and its real-time clock */
+void jim_state(lr_dev_state_t *st) {
+        st->buf[0] = europcdat;
+        st->buf_len[0] = sizeof(europcdat);
+        st->buf[1] = &europc_rtc;
+        st->buf_len[1] = sizeof(europc_rtc);
+}
+#endif
