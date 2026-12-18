@@ -618,3 +618,30 @@ static device_config_t tandy_config[] = {{.name = "display_type",
   config information*/
 device_t tandy1000_device = {"Tandy 1000", 0, NULL, NULL, NULL, NULL, NULL, NULL, tandy_config};
 device_t tandy1000hx_device = {"Tandy 1000HX", 0, NULL, NULL, NULL, NULL, NULL, NULL, tandy_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the video array and CRTC, and where port A0h put the top
+ * 128k (the video memory is in RAM). A load maps it there, points at the
+ * video memory again and sets the timings and composite colours. */
+static uint32_t tandy_state_ram_base;
+static void tandy_state_idle(void *p) { tandy_state_ram_base = ((tandy_t *)p)->ram_mapping.base; }
+static void tandy_state_loaded(void *p) {
+        tandy_t *tandy = (tandy_t *)p;
+        mem_mapping_set_addr(&tandy->ram_mapping, tandy_state_ram_base, 0x20000);
+        tandy_recalcaddress(tandy);
+        update_cga16_color(tandy->mode);
+        tandy_recalctimings(tandy);
+}
+void tandy_video_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(tandy_t, mapping), LR_KEEP(tandy_t, ram_mapping), LR_KEEP(tandy_t, vram),
+                                         LR_KEEP(tandy_t, b8000),   LR_KEEP(tandy_t, timer),       LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(tandy_t);
+        st->keep = keep;
+        st->buf[0] = &tandy_state_ram_base;
+        st->buf_len[0] = sizeof(tandy_state_ram_base);
+        st->idle = tandy_state_idle;
+        st->loaded = tandy_state_loaded;
+}
+#endif

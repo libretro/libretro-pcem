@@ -195,3 +195,26 @@ void keyboard_pcjr_init() {
 
         timer_add(&keyboard_pcjr.send_delay_timer, (void *)keyboard_pcjr_poll, NULL, 1);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the keyboard's serial state, ports and queue (its timer is
+ * last and the timers' own), and the speaker mute port 61h sets (the PSG's is
+ * with the PSG) */
+extern int speaker_mute;
+static lr_dev_state_t keyboard_pcjr_state_more;
+void keyboard_pcjr_state(lr_dev_state_t *st) {
+        st->buf[0] = &keyboard_pcjr;
+        st->buf_len[0] = (size_t)((char *)&keyboard_pcjr.send_delay_timer - (char *)&keyboard_pcjr);
+        st->buf[1] = key_queue;
+        st->buf_len[1] = sizeof(key_queue);
+        st->buf[2] = &key_queue_start;
+        st->buf_len[2] = sizeof(key_queue_start);
+        st->buf[3] = &key_queue_end;
+        st->buf_len[3] = sizeof(key_queue_end);
+        memset(&keyboard_pcjr_state_more, 0, sizeof(keyboard_pcjr_state_more));
+        keyboard_pcjr_state_more.buf[0] = &speaker_mute;
+        keyboard_pcjr_state_more.buf_len[0] = sizeof(speaker_mute);
+        st->next = &keyboard_pcjr_state_more;
+}
+#endif

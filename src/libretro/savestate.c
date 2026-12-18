@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 4
+#define LR_STATE_VERSION 5
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -114,6 +114,16 @@ void headland_state(lr_dev_state_t *st);
 void laserxt_state(lr_dev_state_t *st);
 void jim_state(lr_dev_state_t *st);
 void xi8088_state(void *p, lr_dev_state_t *st);
+void pcjr_video_state(void *p, lr_dev_state_t *st);
+void tandy_video_state(void *p, lr_dev_state_t *st);
+void tandysl_video_state(void *p, lr_dev_state_t *st);
+void sn76489_state(void *p, lr_dev_state_t *st);
+void pssj_state(void *p, lr_dev_state_t *st);
+void tandy_rom_state(void *p, lr_dev_state_t *st);
+void tandy_eeprom_state(void *p, lr_dev_state_t *st);
+void keyboard_pcjr_state(lr_dev_state_t *st);
+extern device_t pcjr_video_device, pcjr_device, tandy_device, tandy1000_device, tandy1000hx_device, tandysl_device,
+        sn76489_device, ncr8496_device, pssj_device, tandy_rom_device, tandy_eeprom_device;
 void zenith_scratchpad_state(void *p, lr_dev_state_t *st);
 extern device_t zenith_scratchpad_device, xi8088_device;
 void sst_39sf010_state(void *p, lr_dev_state_t *st);
@@ -326,6 +336,10 @@ static int lr_state_board(void) {
         case ROM_XI8088:
         case ROM_EUROPC:
         case ROM_ZD_SUPERS:
+        case ROM_IBMPCJR:
+        case ROM_TANDY:
+        case ROM_TANDY1000HX:
+        case ROM_TANDY1000SL2:
                 return LR_BOARD_XT;
         case ROM_LTXT:
         case ROM_LXT3:
@@ -457,6 +471,17 @@ static const struct {
         {&nvr_device, nvr_state},
         {&zenith_scratchpad_device, zenith_scratchpad_state},
         {&xi8088_device, xi8088_state},
+        {&pcjr_device, NULL},
+        {&pcjr_video_device, pcjr_video_state},
+        {&tandy1000_device, NULL},
+        {&tandy1000hx_device, NULL},
+        {&tandy_device, tandy_video_state},
+        {&tandysl_device, tandysl_video_state},
+        {&sn76489_device, sn76489_state},
+        {&ncr8496_device, sn76489_state},
+        {&pssj_device, pssj_state},
+        {&tandy_rom_device, tandy_rom_state},
+        {&tandy_eeprom_device, tandy_eeprom_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -711,7 +736,7 @@ static void ss_chipset(lr_ss_t *s) {
                         neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
-                        headland_state,     laserxt_state,     jim_state};
+                        headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;

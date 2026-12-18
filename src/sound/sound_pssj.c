@@ -188,3 +188,14 @@ void pssj_close(void *p) {
 }
 
 device_t pssj_device = {"Tandy PSSJ", 0, pssj_init, pssj_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the PSSJ with its PSG */
+void pssj_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pssj_t, timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(pssj_t);
+        st->keep = keep;
+}
+#endif
