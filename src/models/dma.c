@@ -728,3 +728,12 @@ void dma_state_regs(uint8_t **regs, uint8_t **regs16, uint8_t **pages, uint8_t *
         *stat_rq = &dma_stat_rq;
 }
 #endif
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the PS/2's extended DMA function register state */
+void dma_ps2_state(lr_dev_state_t *st) {
+        st->buf[0] = &dma_ps2;
+        st->buf_len[0] = sizeof(dma_ps2);
+}
+#endif
