@@ -153,3 +153,13 @@ void vl82c480_init(void) {
         io_sethandler(0x0092, 0x0001, vl82c480_read, NULL, NULL, vl82c480_write, NULL, NULL, NULL);
         io_sethandler(0x00ec, 0x0004, vl82c480_read, NULL, NULL, vl82c480_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the configuration registers and port 92h (the shadow states
+ * are the memory's) */
+void vl82c480_state(lr_dev_state_t *st) {
+        st->buf[0] = &vl82c480;
+        st->buf_len[0] = sizeof(vl82c480);
+}
+#endif

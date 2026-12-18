@@ -172,3 +172,22 @@ device_t ps1_m2121_svga_device = {"PS/1 Model 2121 SVGA",
                                   ps1_m2121_svga_speed_changed,
                                   ps1_m2121_svga_force_redraw,
                                   ps1_m2121_svga_add_status_info};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 512 KB; a load maps its window as the
+ * registers say (the banks are the svga's) */
+void svga_state_loaded(svga_t *svga);
+static void ps1_m2121_svga_state_loaded(void *p) { svga_state_loaded(&((ps1_m2121_svga_t *)p)->svga); }
+void ps1_m2121_svga_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(ps1_m2121_svga_t, svga), LR_KEEP(ps1_m2121_svga_t, bios_rom),
+                                         LR_KEEP_END};
+        ps1_m2121_svga_t *ps1 = (ps1_m2121_svga_t *)p;
+        st->p = p;
+        st->size = sizeof(ps1_m2121_svga_t);
+        st->keep = keep;
+        st->buf[0] = ps1->svga.vram;
+        st->buf_len[0] = (size_t)ps1->svga.vram_mask + 1;
+        st->loaded = ps1_m2121_svga_state_loaded;
+}
+#endif

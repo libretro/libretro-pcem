@@ -156,3 +156,14 @@ static void ps1_audio_close(void *p) {
 }
 
 device_t ps1_audio_device = {"PS/1 Audio Card", 0, ps1_audio_init, ps1_audio_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card with its PSG and FIFO */
+void ps1_audio_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(ps1_audio_t, timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(ps1_audio_t);
+        st->keep = keep;
+}
+#endif
