@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 8
+#define LR_STATE_VERSION 9
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -132,6 +132,12 @@ void acer386sx_state(lr_dev_state_t *st);
 void cbm_io_state(lr_dev_state_t *st);
 void dells200_state(lr_dev_state_t *st);
 void cs8230_state(lr_dev_state_t *st);
+void sl82c460_state(lr_dev_state_t *st);
+void acc2036_state(lr_dev_state_t *st);
+void wd76c10_state(lr_dev_state_t *st);
+void scamp_state(lr_dev_state_t *st);
+void ati28800k_state(void *p, lr_dev_state_t *st);
+extern device_t tgui9400cxi_elx_device, paradise_wd90c11_megapc_device, avga2_cbm_sl386sx_device, ati28800k_spc6033p_device;
 void oti067_state(void *p, lr_dev_state_t *st);
 extern device_t oti067_device, oti067_acer386_device, oti067_ama932j_device;
 void t1000_video_state(void *p, lr_dev_state_t *st);
@@ -343,7 +349,10 @@ enum {
         LR_BOARD_T3100E,          /*Toshiba T3100e*/
         LR_BOARD_CBM,             /*Commodore PC 30: its I/O port*/
         LR_BOARD_DELL200,         /*Dell System 200*/
-        LR_BOARD_ACER386          /*Acer 386SX*/
+        LR_BOARD_ACER386,         /*Acer 386SX*/
+        LR_BOARD_ACC2036,         /*ACC 2036*/
+        LR_BOARD_WD76C10,         /*WD76C10*/
+        LR_BOARD_SCAMP            /*VLSI SCAMP*/
 };
 
 static int lr_state_board(void) {
@@ -398,7 +407,15 @@ static int lr_state_board(void) {
         case ROM_DESKPRO_386:
         case ROM_ECS_386_32:
         case ROM_SPC6000A:
+        case ROM_ELX_PC425X:
                 return LR_BOARD_AT;
+        case ROM_PB_L300SX:
+                return LR_BOARD_ACC2036;
+        case ROM_MEGAPC:
+                return LR_BOARD_WD76C10;
+        case ROM_CBM_SL386SX25:
+        case ROM_SPC6033P:
+                return LR_BOARD_SCAMP;
         case ROM_CMDPC30:
                 return LR_BOARD_CBM;
         case ROM_DELL200:
@@ -549,6 +566,10 @@ static const struct {
         {&oti067_device, oti067_state},
         {&oti067_acer386_device, oti067_state},
         {&oti067_ama932j_device, oti067_state},
+        {&tgui9400cxi_elx_device, tgui_state},
+        {&paradise_wd90c11_megapc_device, paradise_state},
+        {&avga2_cbm_sl386sx_device, gd5429_state},
+        {&ati28800k_spc6033p_device, ati28800k_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -809,7 +830,8 @@ static void ss_chipset(lr_ss_t *s) {
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
                         headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state,
                         t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
-                        dells200_state, cs8230_state};
+                        dells200_state, cs8230_state, sl82c460_state, acc2036_state, wd76c10_state,
+                        scamp_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -1005,6 +1027,15 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_ACER386:
                 lr_state_part_hook(acer386sx_state, 2);
+                break;
+        case LR_BOARD_ACC2036:
+                lr_state_part_hook(acc2036_state, 2);
+                break;
+        case LR_BOARD_WD76C10:
+                lr_state_part_hook(wd76c10_state, 2);
+                break;
+        case LR_BOARD_SCAMP:
+                lr_state_part_hook(scamp_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

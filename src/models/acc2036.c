@@ -86,3 +86,23 @@ void acc2036_init() {
         memset(&acc2036, 0, sizeof(acc2036));
         io_sethandler(0x00f2, 0x0002, acc2036_read, NULL, NULL, acc2036_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index and registers; a load remaps the top of memory as
+ * register 23h says (the shadow states are the memory's) */
+static void acc2036_state_loaded(void *p) {
+        mem_mapping_disable(&ram_remapped_mapping);
+        if (acc2036.regs[0x23] & 0x10) {
+                if (acc2036.regs[0x2c] & 0xc)
+                        mem_remap_top_256k();
+                else
+                        mem_remap_top_384k();
+        }
+}
+void acc2036_state(lr_dev_state_t *st) {
+        st->buf[0] = &acc2036;
+        st->buf_len[0] = sizeof(acc2036);
+        st->loaded = acc2036_state_loaded;
+}
+#endif
