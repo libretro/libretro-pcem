@@ -97,3 +97,13 @@ void nvr_tc8521_init() {
         io_sethandler(0x2C0, 0x10, read_tc8521, NULL, NULL, write_tc8521, NULL, NULL, NULL);
         timer_add(&nvr_onesec_timer, tc8521_onesec, NULL, 1);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the hundredths towards the clock's next second (the clock
+ * itself is in nvrram) */
+void tc8521_state(lr_dev_state_t *st) {
+        st->buf[0] = &nvr_onesec_cnt;
+        st->buf_len[0] = sizeof(nvr_onesec_cnt);
+}
+#endif

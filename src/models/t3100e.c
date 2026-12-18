@@ -160,6 +160,11 @@ static unsigned t3100e_ems_page_reg[] = {
         0xc268,
 };
 
+#ifdef __LIBRETRO__
+/* the value last written to port 8084h's memory mapping, bit 7 set once written */
+static uint8_t t3100e_state_map;
+#endif
+
 struct t3100e_ems_regs {
         uint8_t page[16];
         mem_mapping_t mapping[4];
@@ -306,6 +311,10 @@ void dump_mappings()
 void t3100e_map_ram(uint8_t val) {
         int n;
         int32_t upper_len;
+
+#ifdef __LIBRETRO__
+        t3100e_state_map = 0x80 | val;
+#endif
 
         if (t3100e_log) {
                 pclog("OUT 0x8084, %02x [ set memory mapping :", val | 0x40);
@@ -662,3 +671,30 @@ void at_t3100e_init() {
         mem_mapping_disable(&t3100e_ems.upper_mapping);
         mem_mapping_disable(&ram_remapped_mapping);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the EMS page registers, the memory mapping last written to
+ * port 8084h, the [Fn] notification, turbo and mono switch. A load maps the
+ * memory and EMS pages again and sets the speed. */
+static const lr_keep_t t3100e_state_keep[] = {LR_KEEP(struct t3100e_ems_regs, mapping),
+                                              LR_KEEP(struct t3100e_ems_regs, upper_mapping), LR_KEEP_END};
+static void t3100e_state_loaded(void *p) {
+        if (t3100e_state_map & 0x80)
+                t3100e_map_ram(t3100e_state_map & 0x1f);
+        else {
+                int n;
+                for (n = 0; n < 4; n++)
+                        t3100e_ems_out(t3100e_ems_page_reg[n], t3100e_ems.page[n], &t3100e_ems);
+        }
+        cpu_set_turbo(t3100e_ems.turbo ? 1 : 0);
+}
+void t3100e_state(lr_dev_state_t *st) {
+        st->p = &t3100e_ems;
+        st->size = sizeof(t3100e_ems);
+        st->keep = t3100e_state_keep;
+        st->buf[0] = &t3100e_state_map;
+        st->buf_len[0] = sizeof(t3100e_state_map);
+        st->loaded = t3100e_state_loaded;
+}
+#endif
