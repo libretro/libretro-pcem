@@ -912,3 +912,51 @@ device_t pc200_device = {"Amstrad PC200 (video)", 0,    pc200_init, pc200_close,
 
 device_t ppc512_device = {"Amstrad PPC512 (video)", 0,    pc200_init, pc200_close,  NULL,
                           pc200_speed_changed,      NULL, NULL,       ppc512_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card with its CGA and MDA (16 KB they share), chained
+ * after it, and which of the two windows is on; a load sets their timings,
+ * the LCD colours and the windows again */
+void cga_state(void *p, lr_dev_state_t *st);
+void mda_state(void *p, lr_dev_state_t *st);
+static lr_dev_state_t pc200_state_cga, pc200_state_mda;
+static int pc200_state_on[2];
+static void pc200_state_idle(void *p) {
+        pc200_t *pc200 = (pc200_t *)p;
+        pc200_state_on[0] = pc200->cga_mapping.enable;
+        pc200_state_on[1] = pc200->mda_mapping.enable;
+}
+static void pc200_state_loaded(void *p) {
+        pc200_t *pc200 = (pc200_t *)p;
+        pc200_state_cga.loaded(&pc200->cga);
+        pc200_state_mda.loaded(&pc200->mda);
+        if (pc200_state_on[0])
+                mem_mapping_enable(&pc200->cga_mapping);
+        else
+                mem_mapping_disable(&pc200->cga_mapping);
+        if (pc200_state_on[1])
+                mem_mapping_enable(&pc200->mda_mapping);
+        else
+                mem_mapping_disable(&pc200->mda_mapping);
+        set_lcd_cols(pc200->cga.cgamode);
+}
+void pc200_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pc200_t, cga_mapping), LR_KEEP(pc200_t, mda_mapping), LR_KEEP(pc200_t, cga),
+                                         LR_KEEP(pc200_t, mda),         LR_KEEP(pc200_t, timer),       LR_KEEP_END};
+        pc200_t *pc200 = (pc200_t *)p;
+        st->p = p;
+        st->size = sizeof(pc200_t);
+        st->keep = keep;
+        st->buf[0] = pc200_state_on;
+        st->buf_len[0] = sizeof(pc200_state_on);
+        st->idle = pc200_state_idle;
+        st->loaded = pc200_state_loaded;
+        memset(&pc200_state_cga, 0, sizeof(pc200_state_cga));
+        memset(&pc200_state_mda, 0, sizeof(pc200_state_mda));
+        cga_state(&pc200->cga, &pc200_state_cga);
+        mda_state(&pc200->mda, &pc200_state_mda);
+        pc200_state_cga.next = &pc200_state_mda;
+        st->next = &pc200_state_cga;
+}
+#endif

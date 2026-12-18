@@ -443,3 +443,18 @@ void m24_speed_changed(void *p) {
 }
 
 device_t m24_device = {"Olivetti M24 (video)", 0, m24_init, m24_close, NULL, m24_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 32 KB */
+static void m24_state_loaded(void *p) { m24_recalctimings((m24_t *)p); }
+void m24_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(m24_t, mapping), LR_KEEP(m24_t, timer), LR_KEEP(m24_t, vram), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(m24_t);
+        st->keep = keep;
+        st->buf[0] = ((m24_t *)p)->vram;
+        st->buf_len[0] = 0x8000;
+        st->loaded = m24_state_loaded;
+}
+#endif

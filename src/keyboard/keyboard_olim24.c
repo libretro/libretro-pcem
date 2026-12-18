@@ -314,3 +314,26 @@ void keyboard_olim24_init() {
 
         timer_add(&keyboard_olim24.send_delay_timer, (void *)keyboard_olim24_poll, NULL, 1);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the keyboard controller and queue (its timer is last and the
+ * timers' own) and the mouse's scancodes; and the M24 mouse (lr_state_mouse) */
+static lr_dev_state_t keyboard_olim24_state_more;
+void keyboard_olim24_state(lr_dev_state_t *st) {
+        st->buf[0] = &keyboard_olim24;
+        st->buf_len[0] = (size_t)((char *)&keyboard_olim24.send_delay_timer - (char *)&keyboard_olim24);
+        st->buf[1] = key_queue;
+        st->buf_len[1] = sizeof(key_queue);
+        st->buf[2] = &key_queue_start;
+        st->buf_len[2] = sizeof(key_queue_start);
+        st->buf[3] = &key_queue_end;
+        st->buf_len[3] = sizeof(key_queue_end);
+        memset(&keyboard_olim24_state_more, 0, sizeof(keyboard_olim24_state_more));
+        keyboard_olim24_state_more.buf[0] = mouse_scancodes;
+        keyboard_olim24_state_more.buf_len[0] = sizeof(mouse_scancodes);
+        st->next = &keyboard_olim24_state_more;
+}
+void *mouse_olim24_state_init(void) { return (void *)mouse_olim24_init; }
+size_t mouse_olim24_state(void) { return sizeof(mouse_olim24_t); }
+#endif

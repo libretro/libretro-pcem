@@ -124,3 +124,55 @@ void pc1640_speed_changed(void *p) {
 }
 
 device_t pc1640_device = {"Amstrad PC1640 (video)", 0, pc1640_init, pc1640_close, NULL, pc1640_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card with its EGA (256 KB, the CGA's memory too) and
+ * CGA, chained after it; a load sets their palette, timings and which of
+ * the two is mapped */
+void cga_state(void *p, lr_dev_state_t *st);
+void ega_state(void *p, lr_dev_state_t *st);
+static lr_dev_state_t pc1640_state_ega, pc1640_state_cga;
+static void pc1640_state_loaded(void *p) {
+        pc1640_t *pc1640 = (pc1640_t *)p;
+        pc1640_state_ega.loaded(&pc1640->ega);
+        pc1640_state_cga.loaded(&pc1640->cga);
+        if (pc1640->cga_enabled) {
+                mem_mapping_enable(&pc1640->cga_mapping);
+                mem_mapping_disable(&pc1640->ega_mapping);
+        } else {
+                mem_mapping_disable(&pc1640->cga_mapping);
+                switch (pc1640->ega.gdcreg[6] & 0xc) {
+                case 0x0:
+                        mem_mapping_set_addr(&pc1640->ega_mapping, 0xa0000, 0x20000);
+                        break;
+                case 0x4:
+                        mem_mapping_set_addr(&pc1640->ega_mapping, 0xa0000, 0x10000);
+                        break;
+                case 0x8:
+                        mem_mapping_set_addr(&pc1640->ega_mapping, 0xb0000, 0x08000);
+                        break;
+                case 0xc:
+                        mem_mapping_set_addr(&pc1640->ega_mapping, 0xb8000, 0x08000);
+                        break;
+                }
+        }
+        pc1640_recalctimings(pc1640);
+}
+void pc1640_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pc1640_t, cga_mapping), LR_KEEP(pc1640_t, ega_mapping), LR_KEEP(pc1640_t, cga),
+                                         LR_KEEP(pc1640_t, ega),         LR_KEEP(pc1640_t, bios_rom),    LR_KEEP(pc1640_t, timer),
+                                         LR_KEEP_END};
+        pc1640_t *pc1640 = (pc1640_t *)p;
+        st->p = p;
+        st->size = sizeof(pc1640_t);
+        st->keep = keep;
+        st->loaded = pc1640_state_loaded;
+        memset(&pc1640_state_ega, 0, sizeof(pc1640_state_ega));
+        memset(&pc1640_state_cga, 0, sizeof(pc1640_state_cga));
+        ega_state(&pc1640->ega, &pc1640_state_ega);
+        cga_state(&pc1640->cga, &pc1640_state_cga);
+        pc1640_state_ega.next = &pc1640_state_cga;
+        st->next = &pc1640_state_ega;
+}
+#endif
