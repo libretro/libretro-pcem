@@ -7,6 +7,9 @@
 #include "pic.h"
 
 #include "sis496.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct sis496_t {
         uint8_t pci_conf[256];
@@ -137,3 +140,12 @@ void sis496_close(void *p) {
 }
 
 device_t sis496_device = {"SiS 496/497", 0, sis496_init, sis496_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration registers (the shadow RAM comes back with
+ * the memory states, the PCI IRQ routing with the PCI part) */
+void sis496_state(void *p, lr_dev_state_t *st) {
+        st->p = p;
+        st->size = sizeof(sis496_t);
+}
+#endif

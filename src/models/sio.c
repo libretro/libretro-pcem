@@ -7,6 +7,9 @@
 #include "pci.h"
 
 #include "sio.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct sio_t {
         struct {
@@ -198,3 +201,14 @@ void sio_init(int card, int pci_a, int pci_b, int pci_c, int pci_d) {
 
         io_sethandler(0x00b2, 0x0002, sio_apm_read, NULL, NULL, sio_apm_write, NULL, NULL, &sio);
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the configuration registers and the APM ports (the PCI IRQ
+ * routing comes back with the PCI part) */
+void sio_state(lr_dev_state_t *st) {
+        st->buf[0] = &sio;
+        st->buf_len[0] = sizeof(sio);
+        st->buf[1] = card_sio;
+        st->buf_len[1] = sizeof(card_sio);
+}
+#endif

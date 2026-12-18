@@ -91,6 +91,16 @@ void pc87307_state(lr_dev_state_t *st);
 void um8669f_state(lr_dev_state_t *st);
 void w83977tf_state(lr_dev_state_t *st);
 void fdc37c93x_state(lr_dev_state_t *st);
+void sio_state(lr_dev_state_t *st);
+void fdc37c665_state(lr_dev_state_t *st);
+void aip_82091aa_state(lr_dev_state_t *st);
+void cmd640_state(lr_dev_state_t *st);
+void intel_batman_state(lr_dev_state_t *st);
+void mvp3_state(lr_dev_state_t *st);
+void vt82c586b_state(lr_dev_state_t *st);
+void sis496_state(void *p, lr_dev_state_t *st);
+void sst_39sf010_state(void *p, lr_dev_state_t *st);
+extern device_t sis496_device, sst_39sf010_device;
 void serial1_remove(void);
 void serial2_remove(void);
 /* the devices' own */
@@ -264,7 +274,11 @@ enum {
         LR_BOARD_PIIX_FDC37C932,  /*430VX, PIIX3, FDC37C932FR*/
         LR_BOARD_PIIX_UM8669F,    /*430VX, PIIX3, UM8669F*/
         LR_BOARD_PIIX_PC87307,    /*440FX, PIIX3, PC87307*/
-        LR_BOARD_PIIX4_W83977TF   /*440BX, PIIX4, W83977TF*/
+        LR_BOARD_PIIX4_W83977TF,  /*440BX, PIIX4, W83977TF*/
+        LR_BOARD_SIS496,          /*SiS 496/497*/
+        LR_BOARD_BATMAN,          /*430LX, SIO, FDC37C665*/
+        LR_BOARD_PB520R,          /*430LX, SIO, CMD640, 82091AA*/
+        LR_BOARD_MVP3             /*VIA MVP3, VT82C586B, W83877TF*/
 };
 
 static int lr_state_board(void) {
@@ -320,12 +334,24 @@ static int lr_state_board(void) {
                 return LR_BOARD_PIIX_PC87307;
         case ROM_GA686BX:
                 return LR_BOARD_PIIX4_W83977TF;
+        case ROM_SIS496:
+                return LR_BOARD_SIS496;
+        case ROM_REVENGE:
+                return LR_BOARD_BATMAN;
+        case ROM_PB520R:
+                return LR_BOARD_PB520R;
+        case ROM_FIC_VA503P:
+                return LR_BOARD_MVP3;
         }
         return LR_BOARD_NONE;
 }
 
 /* the board's Super I/O chip, which maps the serial ports where it likes */
-static int lr_state_board_superio(int board) { return board >= LR_BOARD_PIIX_PC87306; }
+static int lr_state_board_superio(int board) {
+        return board >= LR_BOARD_PIIX_PC87306 && board != LR_BOARD_SIS496;
+}
+/* ... and a PIIX */
+static int lr_state_board_piix(int board) { return board >= LR_BOARD_PIIX_PC87306 && board <= LR_BOARD_PIIX4_W83977TF; }
 
 /* The devices a state may hold, each saved in the order it was added
  * (lr_state_dev()); those without a function are saved in a section of
@@ -366,6 +392,8 @@ static const struct {
         {&intel_flash_bxb_device, intel_flash_state},
         {&intel_flash_28fb200bxt_device, intel_flash_state},
         {&intel_flash_28f002bc_device, intel_flash_state},
+        {&sst_39sf010_device, sst_39sf010_state},
+        {&sis496_device, sis496_state},
         {&nvr_device, nvr_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
@@ -619,8 +647,10 @@ static void ss_chipset(lr_ss_t *s) {
         ss_raw(s, i440fx_state(), 256);
         ss_raw(s, i440bx_state(), 256);
         {
-                static void (*const parts[])(lr_dev_state_t *) = {neat_state,    opti495_state,  pc87306_state, pc87307_state,
-                                                                  um8669f_state, w83977tf_state, fdc37c93x_state};
+                static void (*const parts[])(lr_dev_state_t *) = {
+                        neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
+                        w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
+                        cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -766,17 +796,31 @@ static void lr_state_board_preload(int board) {
         if (lr_state_board_superio(board)) {
                 serial1_remove();
                 serial2_remove();
-                piix_state_preload();
         }
+        if (lr_state_board_piix(board))
+                piix_state_preload();
         if (board == LR_BOARD_PIIX_PC87306)
                 lr_state_part_hook(pc87306_state, 1);
+        if (board == LR_BOARD_MVP3)
+                lr_state_part_hook(vt82c586b_state, 1);
 }
 
 /* after a load: what the board's registers stand for */
 static void lr_state_board_loaded(int board) {
-        if (lr_state_board_superio(board))
+        if (lr_state_board_piix(board))
                 piix_state_loaded();
         switch (board) {
+        case LR_BOARD_BATMAN:
+                lr_state_part_hook(fdc37c665_state, 2);
+                break;
+        case LR_BOARD_PB520R:
+                lr_state_part_hook(aip_82091aa_state, 2);
+                lr_state_part_hook(cmd640_state, 2);
+                break;
+        case LR_BOARD_MVP3:
+                lr_state_part_hook(vt82c586b_state, 2);
+                w83877tf_state_loaded();
+                break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();
                 break;

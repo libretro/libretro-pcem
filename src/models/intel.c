@@ -8,6 +8,9 @@
 #include "x86.h"
 
 #include "intel.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t batman_port_92;
 
@@ -159,3 +162,14 @@ static uint8_t zappa_brdconfig(uint16_t port, void *p) {
 }
 
 void intel_zappa_init() { io_sethandler(0x0079, 0x0001, zappa_brdconfig, NULL, NULL, NULL, NULL, NULL, NULL); }
+
+#ifdef __LIBRETRO__
+/* Save states: the Batman board's port 92h and timer latch (the timer comes
+ * back with the timers) */
+void intel_batman_state(lr_dev_state_t *st) {
+        st->buf[0] = &batman_port_92;
+        st->buf_len[0] = sizeof(batman_port_92);
+        st->buf[1] = &batman_timer_latch;
+        st->buf_len[1] = sizeof(batman_timer_latch);
+}
+#endif
