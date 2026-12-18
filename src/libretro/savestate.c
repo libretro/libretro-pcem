@@ -100,6 +100,13 @@ void mvp3_state(lr_dev_state_t *st);
 void vt82c586b_state(lr_dev_state_t *st);
 void sis496_state(void *p, lr_dev_state_t *st);
 void scat_state(lr_dev_state_t *st);
+void tvga_state(void *p, lr_dev_state_t *st);
+void ati28800_state(void *p, lr_dev_state_t *st);
+void ati18800_state(void *p, lr_dev_state_t *st);
+void tgui_state(void *p, lr_dev_state_t *st);
+void mach64_state(void *p, lr_dev_state_t *st);
+extern device_t tvga8900d_device, tvga9000b_device, ati28800_device, ati18800_device, ati_ega_wonder_800_device,
+        tgui9400cxi_device, tgui9440_device, mach64gx_device, mach64vt2_device;
 void headland_state(lr_dev_state_t *st);
 void sst_39sf010_state(void *p, lr_dev_state_t *st);
 extern device_t sis496_device, sst_39sf010_device;
@@ -403,6 +410,15 @@ static const struct {
         {&gd5434_device, gd5429_state},
         {&gd5434_pb520r_device, gd5429_state},
         {&s3_virge_device, s3_virge_state},
+        {&tvga8900d_device, tvga_state},
+        {&tvga9000b_device, tvga_state},
+        {&tgui9400cxi_device, tgui_state},
+        {&tgui9440_device, tgui_state},
+        {&ati18800_device, ati18800_state},
+        {&ati_ega_wonder_800_device, ati18800_state},
+        {&ati28800_device, ati28800_state},
+        {&mach64gx_device, mach64_state},
+        {&mach64vt2_device, mach64_state},
         {&s3_virge_375_device, s3_virge_state},
         {&intel_flash_bxt_ami_device, intel_flash_state},
         {&intel_flash_bxt_device, intel_flash_state},

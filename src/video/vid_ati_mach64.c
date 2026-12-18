@@ -14,6 +14,9 @@
 #include "vid_ati68860_ramdac.h"
 #include "vid_ati_eeprom.h"
 #include "vid_ics2595.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #ifdef CLAMP
 #undef CLAMP
@@ -4289,3 +4292,56 @@ device_t mach64gx_device = {"ATI Mach64GX",      0,
 device_t mach64vt2_device = {"ATI Mach64VT2",     DEVICE_PCI,           mach64vt2_init,      mach64_close,
                              mach64vt2_available, mach64_speed_changed, mach64_force_redraw, mach64_add_status_info,
                              mach64vt2_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card, its EEPROM's and clock chip's state and its video
+ * memory. The FIFO thread is let finish first, so the FIFO is empty: its
+ * entries and indices stay as they are. A load takes the card's ports from
+ * where the live card has them and maps them, the memory windows and the
+ * BIOS where the loaded registers say. */
+void svga_state_loaded(svga_t *svga);
+static void mach64_state_idle(void *p) {
+        mach64_t *mach64 = (mach64_t *)p;
+        while (!FIFO_EMPTY || mach64->blitter_busy) {
+                wake_fifo_thread(mach64);
+                thread_wait_event(mach64->fifo_not_full_event, 1);
+        }
+}
+static void mach64_state_preload(void *p) { mach64_io_remove((mach64_t *)p); }
+static void mach64_state_loaded(void *p) {
+        mach64_t *mach64 = (mach64_t *)p;
+        svga_state_loaded(&mach64->svga);
+        if (!PCI || (mach64->pci_regs[PCI_REG_COMMAND] & PCI_COMMAND_IO))
+                mach64_io_set(mach64);
+        if (PCI)
+                mach64_pci_write(0, 0x30, mach64->pci_regs[0x30], mach64);
+        mach64_updatemapping(mach64);
+}
+void mach64_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(mach64_t, linear_mapping),
+                                         LR_KEEP(mach64_t, mmio_mapping),
+                                         LR_KEEP(mach64_t, mmio_linear_mapping),
+                                         LR_KEEP(mach64_t, mmio_linear_mapping_2),
+                                         LR_KEEP(mach64_t, ramdac.render),
+                                         LR_KEEP(mach64_t, eeprom.fn),
+                                         LR_KEEP_SVGA(mach64_t, svga),
+                                         LR_KEEP(mach64_t, bios_rom),
+                                         LR_KEEP(mach64_t, fifo),
+                                         LR_KEEP(mach64_t, fifo_read_idx),
+                                         LR_KEEP(mach64_t, fifo_write_idx),
+                                         LR_KEEP(mach64_t, fifo_thread),
+                                         LR_KEEP(mach64_t, wake_fifo_thread),
+                                         LR_KEEP(mach64_t, fifo_not_full_event),
+                                         LR_KEEP(mach64_t, blitter_busy),
+                                         LR_KEEP_END};
+        mach64_t *mach64 = (mach64_t *)p;
+        st->p = p;
+        st->size = sizeof(mach64_t);
+        st->keep = keep;
+        st->buf[0] = mach64->svga.vram;
+        st->buf_len[0] = (size_t)mach64->vram_size << 20;
+        st->idle = mach64_state_idle;
+        st->preload = mach64_state_preload;
+        st->loaded = mach64_state_loaded;
+}
+#endif
