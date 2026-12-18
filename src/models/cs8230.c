@@ -119,3 +119,13 @@ void cs8230_init(void) {
                 mem_mapping_set_exec(&ram_mid_mapping, ram + 0xa0000);
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index and registers (the shadow and I/O channel states
+ * are the memory's) */
+void cs8230_state(lr_dev_state_t *st) {
+        st->buf[0] = &cs8230;
+        st->buf_len[0] = sizeof(cs8230);
+}
+#endif

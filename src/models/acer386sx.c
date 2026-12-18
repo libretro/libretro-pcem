@@ -84,6 +84,9 @@ uint8_t acer386sx_read(uint16_t addr, void *priv) {
 }
 
 static uint8_t acer386sx_37f = 0, acer386sx_io = 0;
+#ifdef __LIBRETRO__
+static int acer386sx_io_written;
+#endif
 void acer386sx_io_write(uint16_t addr, uint8_t val, void *priv) {
         switch (addr) {
         case 0x37f:
@@ -96,6 +99,9 @@ void acer386sx_io_write(uint16_t addr, uint8_t val, void *priv) {
 
         case 0x3f3:
                 acer386sx_io = val;
+#ifdef __LIBRETRO__
+                acer386sx_io_written = 1;
+#endif
                 serial1_remove();
                 serial2_remove();
                 lpt1_remove();
@@ -140,3 +146,34 @@ void acer386sx_init() {
         acer386sx_io = 0;
         acer386sx_37f = 0;
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the chipset's registers and lock, and ports 37Fh and 3F3h; a
+ * load sets the serial and parallel ports as port 3F3h says, once written
+ * (the shadow states are the memory's) */
+static void acer386sx_state_loaded(void *p) {
+        if (acer386sx_io_written)
+                acer386sx_io_write(0x3f3, acer386sx_io, NULL);
+}
+static lr_dev_state_t acer386sx_state_more;
+void acer386sx_state(lr_dev_state_t *st) {
+        st->buf[0] = acer_regs;
+        st->buf_len[0] = sizeof(acer_regs);
+        st->buf[1] = &acer_index;
+        st->buf_len[1] = sizeof(acer_index);
+        st->buf[2] = &acer_last_write;
+        st->buf_len[2] = sizeof(acer_last_write);
+        st->buf[3] = &acer_locked;
+        st->buf_len[3] = sizeof(acer_locked);
+        memset(&acer386sx_state_more, 0, sizeof(acer386sx_state_more));
+        acer386sx_state_more.buf[0] = &acer386sx_37f;
+        acer386sx_state_more.buf_len[0] = sizeof(acer386sx_37f);
+        acer386sx_state_more.buf[1] = &acer386sx_io;
+        acer386sx_state_more.buf_len[1] = sizeof(acer386sx_io);
+        acer386sx_state_more.buf[2] = &acer386sx_io_written;
+        acer386sx_state_more.buf_len[2] = sizeof(acer386sx_io_written);
+        st->next = &acer386sx_state_more;
+        st->loaded = acer386sx_state_loaded;
+}
+#endif
