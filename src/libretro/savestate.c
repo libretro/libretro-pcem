@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 9
+#define LR_STATE_VERSION 10
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -136,6 +136,12 @@ void sl82c460_state(lr_dev_state_t *st);
 void acc2036_state(lr_dev_state_t *st);
 void wd76c10_state(lr_dev_state_t *st);
 void scamp_state(lr_dev_state_t *st);
+void ps1_state(lr_dev_state_t *st);
+void ps2_state(lr_dev_state_t *st);
+void vl82c480_state(lr_dev_state_t *st);
+void ps1_m2121_svga_state(void *p, lr_dev_state_t *st);
+void ps1_audio_state(void *p, lr_dev_state_t *st);
+extern device_t ps1vga_device, ps1_m2121_svga_device, gd5426_ps1_device, ps1_audio_device;
 void ati28800k_state(void *p, lr_dev_state_t *st);
 extern device_t tgui9400cxi_elx_device, paradise_wd90c11_megapc_device, avga2_cbm_sl386sx_device, ati28800k_spc6033p_device;
 void oti067_state(void *p, lr_dev_state_t *st);
@@ -352,7 +358,9 @@ enum {
         LR_BOARD_ACER386,         /*Acer 386SX*/
         LR_BOARD_ACC2036,         /*ACC 2036*/
         LR_BOARD_WD76C10,         /*WD76C10*/
-        LR_BOARD_SCAMP            /*VLSI SCAMP*/
+        LR_BOARD_SCAMP,           /*VLSI SCAMP*/
+        LR_BOARD_PS1,             /*IBM PS/1*/
+        LR_BOARD_PS2M30           /*IBM PS/2 Model 30-286*/
 };
 
 static int lr_state_board(void) {
@@ -416,6 +424,12 @@ static int lr_state_board(void) {
         case ROM_CBM_SL386SX25:
         case ROM_SPC6033P:
                 return LR_BOARD_SCAMP;
+        case ROM_IBMPS1_2011:
+        case ROM_IBMPS1_2121:
+        case ROM_IBMPS1_2133_451:
+                return LR_BOARD_PS1;
+        case ROM_IBMPS2_M30_286:
+                return LR_BOARD_PS2M30;
         case ROM_CMDPC30:
                 return LR_BOARD_CBM;
         case ROM_DELL200:
@@ -570,6 +584,10 @@ static const struct {
         {&paradise_wd90c11_megapc_device, paradise_state},
         {&avga2_cbm_sl386sx_device, gd5429_state},
         {&ati28800k_spc6033p_device, ati28800k_state},
+        {&ps1vga_device, vga_state},
+        {&ps1_m2121_svga_device, ps1_m2121_svga_state},
+        {&gd5426_ps1_device, gd5429_state},
+        {&ps1_audio_device, ps1_audio_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -831,7 +849,7 @@ static void ss_chipset(lr_ss_t *s) {
                         headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state,
                         t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
                         dells200_state, cs8230_state, sl82c460_state, acc2036_state, wd76c10_state,
-                        scamp_state};
+                        scamp_state, ps1_state, ps2_state, vl82c480_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -1036,6 +1054,12 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_SCAMP:
                 lr_state_part_hook(scamp_state, 2);
+                break;
+        case LR_BOARD_PS1:
+                lr_state_part_hook(ps1_state, 2);
+                break;
+        case LR_BOARD_PS2M30:
+                lr_state_part_hook(ps2_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

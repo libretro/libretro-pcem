@@ -11,6 +11,10 @@
 static rom_t ps1_high_rom;
 static uint8_t ps1_92, ps1_94, ps1_102, ps1_103, ps1_104, ps1_105, ps1_190;
 static int ps1_e0_addr;
+#ifdef __LIBRETRO__
+/* for save states: whether port 102h was written */
+static int ps1_state_102_written;
+#endif
 static uint8_t ps1_e0_regs[256];
 
 static struct {
@@ -85,6 +89,9 @@ void ps1_write(uint16_t port, uint8_t val, void *p) {
                         }
                 }
                 ps1_102 = val;
+#ifdef __LIBRETRO__
+                ps1_state_102_written = 1;
+#endif
                 break;
         case 0x103:
                 ps1_103 = val;
@@ -239,6 +246,9 @@ void ps1_m2121_write(uint16_t port, uint8_t val, void *p) {
                         }
                 }
                 ps1_102 = val;
+#ifdef __LIBRETRO__
+                ps1_state_102_written = 1;
+#endif
                 break;
         case 0x103:
                 ps1_103 = val;
@@ -328,3 +338,53 @@ static void ps1_m2133_write(uint16_t port, uint8_t val, void *p) {
 }
 
 void ps1mb_m2133_init(void) { io_sethandler(0x0398, 0x0002, ps1_m2133_read, NULL, NULL, ps1_m2133_write, NULL, NULL, NULL); }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the system board's ports, the 2121's memory enables, the
+ * 2011's hard disk status and the 2133's I/O chip; a load sets the serial
+ * and parallel ports as port 102h (or the 2133's chip) says, once written
+ * (the memory enables are the memory's) */
+static void ps1_state_loaded(void *p) {
+        if (ps1_state_102_written) {
+                if (romset == ROM_IBMPS1_2121)
+                        ps1_m2121_write(0x102, ps1_102, NULL);
+                else if (romset == ROM_IBMPS1_2011)
+                        ps1_write(0x102, ps1_102, NULL);
+        }
+        if (romset == ROM_IBMPS1_2133_451 && ps1_m2133_superio.regs[0]) {
+                int idx = ps1_m2133_superio.idx;
+                ps1_m2133_write(0x398, 0, NULL);
+                ps1_m2133_write(0x399, ps1_m2133_superio.regs[0], NULL);
+                ps1_m2133_superio.idx = idx;
+        }
+}
+static lr_dev_state_t ps1_state_more[2];
+void ps1_state(lr_dev_state_t *st) {
+        static uint8_t *const ports[] = {&ps1_92, &ps1_94, &ps1_102, &ps1_103};
+        static uint8_t *const ports2[] = {&ps1_104, &ps1_105, &ps1_190};
+        int c;
+        memset(ps1_state_more, 0, sizeof(ps1_state_more));
+        for (c = 0; c < 4; c++) {
+                st->buf[c] = ports[c];
+                st->buf_len[c] = 1;
+        }
+        for (c = 0; c < 3; c++) {
+                ps1_state_more[0].buf[c] = ports2[c];
+                ps1_state_more[0].buf_len[c] = 1;
+        }
+        ps1_state_more[0].buf[3] = &ps1_state_102_written;
+        ps1_state_more[0].buf_len[3] = sizeof(ps1_state_102_written);
+        ps1_state_more[1].buf[0] = &ps1_e0_addr;
+        ps1_state_more[1].buf_len[0] = sizeof(ps1_e0_addr);
+        ps1_state_more[1].buf[1] = ps1_e0_regs;
+        ps1_state_more[1].buf_len[1] = sizeof(ps1_e0_regs);
+        ps1_state_more[1].buf[2] = &ps1_hd;
+        ps1_state_more[1].buf_len[2] = sizeof(ps1_hd);
+        ps1_state_more[1].buf[3] = &ps1_m2133_superio;
+        ps1_state_more[1].buf_len[3] = sizeof(ps1_m2133_superio);
+        ps1_state_more[0].next = &ps1_state_more[1];
+        st->next = &ps1_state_more[0];
+        st->loaded = ps1_state_loaded;
+}
+#endif

@@ -7,6 +7,10 @@
 #include "serial.h"
 
 static uint8_t ps2_92, ps2_94, ps2_102, ps2_103, ps2_104, ps2_105, ps2_190;
+#ifdef __LIBRETRO__
+/* for save states: whether port 102h was written */
+static int ps2_state_102_written;
+#endif
 
 static struct {
         uint8_t status, int_status;
@@ -80,6 +84,9 @@ void ps2_write(uint16_t port, uint8_t val, void *p) {
                         }
                 }
                 ps2_102 = val;
+#ifdef __LIBRETRO__
+                ps2_state_102_written = 1;
+#endif
                 break;
         case 0x103:
                 ps2_103 = val;
@@ -129,3 +136,36 @@ void ps2board_init() {
 
         memset(&ps2_hd, 0, sizeof(ps2_hd));
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the Model 30-286's system board ports and hard disk status;
+ * a load sets the serial and parallel ports as port 102h says, once
+ * written */
+static void ps2_state_loaded(void *p) {
+        if (ps2_state_102_written)
+                ps2_write(0x102, ps2_102, NULL);
+}
+static lr_dev_state_t ps2_state_more[2];
+void ps2_state(lr_dev_state_t *st) {
+        static uint8_t *const ports[] = {&ps2_92, &ps2_94, &ps2_102, &ps2_103};
+        static uint8_t *const ports2[] = {&ps2_104, &ps2_105, &ps2_190};
+        int c;
+        memset(ps2_state_more, 0, sizeof(ps2_state_more));
+        for (c = 0; c < 4; c++) {
+                st->buf[c] = ports[c];
+                st->buf_len[c] = 1;
+        }
+        for (c = 0; c < 3; c++) {
+                ps2_state_more[0].buf[c] = ports2[c];
+                ps2_state_more[0].buf_len[c] = 1;
+        }
+        ps2_state_more[0].buf[3] = &ps2_state_102_written;
+        ps2_state_more[0].buf_len[3] = sizeof(ps2_state_102_written);
+        ps2_state_more[1].buf[0] = &ps2_hd;
+        ps2_state_more[1].buf_len[0] = sizeof(ps2_hd);
+        ps2_state_more[0].next = &ps2_state_more[1];
+        st->next = &ps2_state_more[0];
+        st->loaded = ps2_state_loaded;
+}
+#endif
