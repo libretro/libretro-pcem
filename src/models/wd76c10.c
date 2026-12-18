@@ -32,7 +32,17 @@ uint16_t wd76c10_read(uint16_t port, void *priv) {
         return 0;
 }
 
+#ifdef __LIBRETRO__
+/* for save states: which of ports 2072h and 2872h were written */
+static int wd76c10_state_written;
+#endif
 void wd76c10_write(uint16_t port, uint16_t val, void *priv) {
+#ifdef __LIBRETRO__
+        if (port == 0x2072)
+                wd76c10_state_written |= 1;
+        if (port == 0x2872)
+                wd76c10_state_written |= 2;
+#endif
         pclog("WD76C10 write %04X %04X\n", port, val);
         switch (port) {
         case 0x0092:
@@ -126,3 +136,33 @@ void wd76c10_init() {
         io_sethandler(0x5872, 0x0002, wd76c10_readb, wd76c10_read, NULL, wd76c10_writeb, wd76c10_write, NULL, NULL);
         io_sethandler(0x6072, 0x0002, wd76c10_readb, wd76c10_read, NULL, wd76c10_writeb, wd76c10_write, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the ports; a load sets the serial ports and the floppy
+ * controller as ports 2072h and 2872h say, once written */
+static void wd76c10_state_loaded(void *p) {
+        if (wd76c10_state_written & 1)
+                wd76c10_write(0x2072, wd76c10_2072, NULL);
+        if (wd76c10_state_written & 2)
+                wd76c10_write(0x2872, wd76c10_2872, NULL);
+}
+static lr_dev_state_t wd76c10_state_more;
+void wd76c10_state(lr_dev_state_t *st) {
+        st->buf[0] = &wd76c10_0092;
+        st->buf_len[0] = sizeof(wd76c10_0092);
+        st->buf[1] = &wd76c10_2072;
+        st->buf_len[1] = sizeof(wd76c10_2072);
+        st->buf[2] = &wd76c10_2872;
+        st->buf_len[2] = sizeof(wd76c10_2872);
+        st->buf[3] = &wd76c10_5872;
+        st->buf_len[3] = sizeof(wd76c10_5872);
+        memset(&wd76c10_state_more, 0, sizeof(wd76c10_state_more));
+        wd76c10_state_more.buf[0] = &wd76c10_6072;
+        wd76c10_state_more.buf_len[0] = sizeof(wd76c10_6072);
+        wd76c10_state_more.buf[1] = &wd76c10_state_written;
+        wd76c10_state_more.buf_len[1] = sizeof(wd76c10_state_written);
+        st->next = &wd76c10_state_more;
+        st->loaded = wd76c10_state_loaded;
+}
+#endif

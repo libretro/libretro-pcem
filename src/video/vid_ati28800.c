@@ -524,7 +524,7 @@ device_t ati28800k_spc6033p_device = {"SVB-6120A",
 
 #ifdef __LIBRETRO__
 /* Save states: the card, its EEPROM's state and its video memory (the
- * ATI-28800; not the Korean ones, whose font ports are not mapped again) */
+ * ATI-28800; the Korean ones with their user font, ati28800k_state) */
 void svga_state_loaded(svga_t *svga);
 static void ati28800_state_loaded(void *p) { svga_state_loaded(&((ati28800_t *)p)->svga); }
 void ati28800_state(void *p, lr_dev_state_t *st) {
@@ -537,5 +537,14 @@ void ati28800_state(void *p, lr_dev_state_t *st) {
         st->buf[0] = ati28800->svga.vram;
         st->buf_len[0] = ati28800->svga.vram_max;
         st->loaded = ati28800_state_loaded;
+}
+#endif
+
+#ifdef __LIBRETRO__
+/* the Korean ones: the card, and the user font its ports write */
+void ati28800k_state(void *p, lr_dev_state_t *st) {
+        ati28800_state(p, st);
+        st->buf[1] = fontdatksc5601_user;
+        st->buf_len[1] = sizeof(fontdatksc5601_user);
 }
 #endif

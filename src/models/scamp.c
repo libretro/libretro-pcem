@@ -25,6 +25,10 @@ static struct {
 
         uint8_t port_92;
 } scamp;
+#ifdef __LIBRETRO__
+/* for save states: whether the RAM map was written */
+static int scamp_state_rammap;
+#endif
 
 #define CFG_ID 0x00
 #define CFG_SLTPTR 0x02
@@ -626,6 +630,9 @@ void scamp_write(uint16_t addr, uint8_t val, void *p) {
                                         break;
 
                                 case CFG_RAMMAP:
+#ifdef __LIBRETRO__
+                                        scamp_state_rammap = 1;
+#endif
                                         recalc_mappings();
                                         mem_mapping_disable(&ram_remapped_mapping);
                                         shadow_recalc();
@@ -811,3 +818,32 @@ void scamp_init(void) {
                 scamp.mappings[c] = 0xa0000 + c * 0x4000;
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the configuration and EMS registers and port 92h; a load
+ * maps the RAM banks (once the BIOS has set the RAM map) and the EMS pages
+ * again (the shadow states are the memory's) */
+static const lr_keep_t scamp_state_keep[] = {LR_KEEP(__typeof__(scamp), ems_mappings),
+                                             LR_KEEP(__typeof__(scamp), ram_mapping), LR_KEEP_END};
+static void scamp_state_loaded(void *p) {
+        int c;
+        if (scamp_state_rammap)
+                recalc_mappings();
+        /* every EMS window set again, whatever the live one had */
+        for (c = 0; c < 20; c++)
+                scamp.mappings[c] = 0xffffffff;
+        recalc_ems();
+}
+static lr_dev_state_t scamp_state_more;
+void scamp_state(lr_dev_state_t *st) {
+        st->p = &scamp;
+        st->size = sizeof(scamp);
+        st->keep = scamp_state_keep;
+        memset(&scamp_state_more, 0, sizeof(scamp_state_more));
+        scamp_state_more.buf[0] = &scamp_state_rammap;
+        scamp_state_more.buf_len[0] = sizeof(scamp_state_rammap);
+        st->next = &scamp_state_more;
+        st->loaded = scamp_state_loaded;
+}
+#endif

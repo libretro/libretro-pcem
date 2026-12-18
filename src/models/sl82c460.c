@@ -66,3 +66,13 @@ void sl82c460_init() {
         memset(&sl82c460, 0, sizeof(sl82c460));
         io_sethandler(0x00a8, 0x0002, sl82c460_read, NULL, NULL, sl82c460_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index and registers (the shadow states are the
+ * memory's) */
+void sl82c460_state(lr_dev_state_t *st) {
+        st->buf[0] = &sl82c460;
+        st->buf_len[0] = sizeof(sl82c460);
+}
+#endif
