@@ -515,8 +515,6 @@ int lr_state_supported(void) {
                         return 0;
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
-        if (SSI2001 || GAMEBLASTER)
-                return 0;
         /* empty when the .cfg names none */
         if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
                 return 0;
