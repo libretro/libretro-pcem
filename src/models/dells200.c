@@ -58,3 +58,15 @@ void dells200_chipset_init() {
         io_sethandler(0x00a4, 0x0002, dells200_in, NULL, NULL, dells200_out, NULL, NULL, NULL);
         io_sethandler(0x00ab, 0x0001, dells200_in, NULL, NULL, dells200_out, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the registers; a load maps conventional and high memory as
+ * register A5h says */
+static void dells200_state_loaded(void *p) { dells200_out(0xa5, dells200.regs[1], NULL); }
+void dells200_state(lr_dev_state_t *st) {
+        st->buf[0] = &dells200;
+        st->buf_len[0] = sizeof(dells200);
+        st->loaded = dells200_state_loaded;
+}
+#endif

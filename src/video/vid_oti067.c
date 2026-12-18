@@ -24,6 +24,11 @@ typedef struct oti067_t {
         uint32_t vram_size;
         uint32_t vram_mask;
 } oti067_t;
+#ifdef __LIBRETRO__
+/* for save states: whether ports 3C0h-3DFh are handled (port 46E8h's bit 3)
+ * and whether the card is enabled at all (the Acermate's port 37Fh) */
+static int oti067_state_on[2] = {1, 1};
+#endif
 
 void oti067_out(uint16_t addr, uint8_t val, void *p) {
         oti067_t *oti067 = (oti067_t *)p;
@@ -131,6 +136,10 @@ void oti067_pos_out(uint16_t addr, uint8_t val, void *p) {
         }
 
         oti067->pos = val;
+#ifdef __LIBRETRO__
+        if (oti067_state_on[1])
+                oti067_state_on[0] = (val & 8) ? 1 : 0;
+#endif
 }
 
 uint8_t oti067_pos_in(uint16_t addr, void *p) {
@@ -176,6 +185,9 @@ void oti067_enable_disable(void *p, int enable) {
         io_removehandler(0x03c0, 0x0020, oti067_in, NULL, NULL, oti067_out, NULL, NULL, oti067);
         io_removehandler(0x46e8, 0x0001, oti067_pos_in, NULL, NULL, oti067_pos_out, NULL, NULL, oti067);
         mem_mapping_disable(&oti067->svga.mapping);
+#ifdef __LIBRETRO__
+        oti067_state_on[0] = oti067_state_on[1] = enable ? 1 : 0;
+#endif
         if (enable) {
                 mem_mapping_enable(&oti067->bios_rom.mapping);
                 io_sethandler(0x03c0, 0x0020, oti067_in, NULL, NULL, oti067_out, NULL, NULL, oti067);
@@ -257,3 +269,42 @@ device_t oti067_ama932j_device = {"Oak OTI-067 (AMA-932J)", 0,
                                   oti067_ama932j_init,      oti067_close,
                                   oti067_available,         oti067_speed_changed,
                                   oti067_force_redraw,      oti067_add_status_info};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its memory, and whether its ports are on; a load
+ * takes the ports from where the live card has them and sets them, the
+ * window and the BIOS as the registers say */
+void svga_state_loaded(svga_t *svga);
+static void oti067_state_preload(void *p) {
+        oti067_t *oti067 = (oti067_t *)p;
+        io_removehandler(0x03c0, 0x0020, oti067_in, NULL, NULL, oti067_out, NULL, NULL, oti067);
+        io_removehandler(0x46e8, 0x0001, oti067_pos_in, NULL, NULL, oti067_pos_out, NULL, NULL, oti067);
+}
+static void oti067_state_loaded(void *p) {
+        oti067_t *oti067 = (oti067_t *)p;
+        svga_state_loaded(&oti067->svga);
+        if (oti067_state_on[1]) {
+                io_sethandler(0x46e8, 0x0001, oti067_pos_in, NULL, NULL, oti067_pos_out, NULL, NULL, oti067);
+                mem_mapping_enable(&oti067->bios_rom.mapping);
+        } else
+                mem_mapping_disable(&oti067->bios_rom.mapping);
+        if (oti067_state_on[0])
+                io_sethandler(0x03c0, 0x0020, oti067_in, NULL, NULL, oti067_out, NULL, NULL, oti067);
+        if (!oti067_state_on[1] || ((oti067->regs[0xd] & 0x80) && oti067->vram_size == 256))
+                mem_mapping_disable(&oti067->svga.mapping);
+}
+void oti067_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(oti067_t, svga), LR_KEEP(oti067_t, bios_rom), LR_KEEP_END};
+        oti067_t *oti067 = (oti067_t *)p;
+        st->p = p;
+        st->size = sizeof(oti067_t);
+        st->keep = keep;
+        st->buf[0] = oti067->svga.vram;
+        st->buf_len[0] = (size_t)oti067->svga.vram_mask + 1;
+        st->buf[1] = oti067_state_on;
+        st->buf_len[1] = sizeof(oti067_state_on);
+        st->preload = oti067_state_preload;
+        st->loaded = oti067_state_loaded;
+}
+#endif

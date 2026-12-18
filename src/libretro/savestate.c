@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 7
+#define LR_STATE_VERSION 8
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -128,6 +128,12 @@ void keyboard_olim24_state(lr_dev_state_t *st);
 void t1000_sys_state(lr_dev_state_t *st);
 void tc8521_state(lr_dev_state_t *st);
 void t3100e_state(lr_dev_state_t *st);
+void acer386sx_state(lr_dev_state_t *st);
+void cbm_io_state(lr_dev_state_t *st);
+void dells200_state(lr_dev_state_t *st);
+void cs8230_state(lr_dev_state_t *st);
+void oti067_state(void *p, lr_dev_state_t *st);
+extern device_t oti067_device, oti067_acer386_device, oti067_ama932j_device;
 void t1000_video_state(void *p, lr_dev_state_t *st);
 void t3100e_video_state(void *p, lr_dev_state_t *st);
 extern device_t t1000_device, t3100e_device;
@@ -334,7 +340,10 @@ enum {
         LR_BOARD_HEADLAND,        /*Headland HT18*/
         LR_BOARD_LASERXT,         /*an XT with the Laser XT's EMS*/
         LR_BOARD_T1000,           /*Toshiba T1000 / T1200*/
-        LR_BOARD_T3100E           /*Toshiba T3100e*/
+        LR_BOARD_T3100E,          /*Toshiba T3100e*/
+        LR_BOARD_CBM,             /*Commodore PC 30: its I/O port*/
+        LR_BOARD_DELL200,         /*Dell System 200*/
+        LR_BOARD_ACER386          /*Acer 386SX*/
 };
 
 static int lr_state_board(void) {
@@ -386,7 +395,16 @@ static int lr_state_board(void) {
         case ROM_EPSON_PCAX:
         case ROM_EPSON_PCAX2E:
         case ROM_EPSON_PCAX3:
+        case ROM_DESKPRO_386:
+        case ROM_ECS_386_32:
+        case ROM_SPC6000A:
                 return LR_BOARD_AT;
+        case ROM_CMDPC30:
+                return LR_BOARD_CBM;
+        case ROM_DELL200:
+                return LR_BOARD_DELL200;
+        case ROM_ACER386:
+                return LR_BOARD_ACER386;
         case ROM_AMI286:
         case ROM_DTK386:
                 return LR_BOARD_NEAT;
@@ -528,6 +546,9 @@ static const struct {
         {&paradise_pvga1a_pc3086_device, paradise_state},
         {&t1000_device, t1000_video_state},
         {&t3100e_device, t3100e_video_state},
+        {&oti067_device, oti067_state},
+        {&oti067_acer386_device, oti067_state},
+        {&oti067_ama932j_device, oti067_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -787,7 +808,8 @@ static void ss_chipset(lr_ss_t *s) {
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
                         headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state,
-                        t1000_sys_state, tc8521_state, t3100e_state};
+                        t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
+                        dells200_state, cs8230_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -974,6 +996,15 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_T3100E:
                 lr_state_part_hook(t3100e_state, 2);
+                break;
+        case LR_BOARD_CBM:
+                lr_state_part_hook(cbm_io_state, 2);
+                break;
+        case LR_BOARD_DELL200:
+                lr_state_part_hook(dells200_state, 2);
+                break;
+        case LR_BOARD_ACER386:
+                lr_state_part_hook(acer386sx_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();
