@@ -236,3 +236,16 @@ static device_config_t mmb_config[] = {
         {.type = -1}};
 
 device_t mmb_device = {"Mindscape Music Board", 0, mmb_device_init, mmb_device_close, NULL, NULL, NULL, NULL, mmb_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card with its two AY-3-8910s; their DAC tables are the
+ * running core's */
+void mmb_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(mmb_t, first.chip.dac_table), LR_KEEP(mmb_t, second.chip.dac_table),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(mmb_t);
+        st->keep = keep;
+}
+#endif

@@ -69,3 +69,22 @@ void ssi2001_close(void *p) {
 }
 
 device_t ssi2001_device = {"Innovation SSI-2001", 0, ssi2001_init, ssi2001_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, and its SID as reSID gives it (read into a buffer
+ * before a save or a load, written back after a load) */
+static uint8_t ssi2001_sid_state[256];
+static void ssi2001_state_idle(void *p) { sid_state_get(((ssi2001_t *)p)->psid, ssi2001_sid_state); }
+static void ssi2001_state_loaded(void *p) { sid_state_set(((ssi2001_t *)p)->psid, ssi2001_sid_state); }
+void ssi2001_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(ssi2001_t, psid), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(ssi2001_t);
+        st->keep = keep;
+        st->buf[0] = ssi2001_sid_state;
+        st->buf_len[0] = sid_state_size();
+        st->idle = ssi2001_state_idle;
+        st->loaded = ssi2001_state_loaded;
+}
+#endif

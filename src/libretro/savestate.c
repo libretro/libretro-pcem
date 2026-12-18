@@ -132,6 +132,10 @@ void mda_state(void *p, lr_dev_state_t *st);
 void hercules_state(void *p, lr_dev_state_t *st);
 void ega_state(void *p, lr_dev_state_t *st);
 void adlib_state(void *p, lr_dev_state_t *st);
+void cms_state(void *p, lr_dev_state_t *st);
+void mmb_state(void *p, lr_dev_state_t *st);
+void ssi2001_state(void *p, lr_dev_state_t *st);
+extern device_t cms_device, mmb_device, ssi2001_device;
 void cassette_state(void *p, lr_dev_state_t *st);
 extern device_t cga_device, mda_device, hercules_device, ega_device, adlib_device, cassette_device;
 extern int nmi_mask;
@@ -395,6 +399,9 @@ static const struct {
         {&hercules_device, hercules_state},
         {&ega_device, ega_state},
         {&adlib_device, adlib_state},
+        {&cms_device, cms_state},
+        {&mmb_device, mmb_state},
+        {&ssi2001_device, ssi2001_state},
         {&wss_device, wss_state},
         {&adgold_device, adgold_state},
         {&es1371_device, es1371_state},
