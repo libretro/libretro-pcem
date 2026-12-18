@@ -147,3 +147,16 @@ void tandy_eeprom_close(void *p) {
 }
 
 device_t tandy_eeprom_device = {"Tandy EEPROM", 0, tandy_eeprom_init, tandy_eeprom_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the EEPROM's contents, its serial state and output */
+void tandy_eeprom_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(tandy_eeprom_t);
+        st->keep = keep;
+        st->buf[0] = &eeprom_data_out;
+        st->buf_len[0] = sizeof(eeprom_data_out);
+}
+#endif

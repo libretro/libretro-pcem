@@ -547,3 +547,26 @@ static device_config_t pcjr_config[] = {{.name = "display_type",
 /*This isn't really a device as such - more of a convenient way to hook in the
   config information*/
 device_t pcjr_device = {"IBM PCjr", 0, NULL, NULL, NULL, NULL, NULL, NULL, pcjr_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the video gate array and CRTC; the video memory is in RAM.
+ * A load points at it again and sets the timings and composite colours. */
+static void pcjr_state_loaded(void *p) {
+        pcjr_t *pcjr = (pcjr_t *)p;
+        if (pcjr->memctrl == -1)
+                pcjr->vram = pcjr->b8000 = NULL;
+        else
+                pcjr_recalcaddress(pcjr);
+        update_cga16_color(pcjr->array[0]);
+        pcjr_recalctimings(pcjr);
+}
+void pcjr_video_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pcjr_t, mapping), LR_KEEP(pcjr_t, vram), LR_KEEP(pcjr_t, b8000),
+                                         LR_KEEP(pcjr_t, timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(pcjr_t);
+        st->keep = keep;
+        st->loaded = pcjr_state_loaded;
+}
+#endif

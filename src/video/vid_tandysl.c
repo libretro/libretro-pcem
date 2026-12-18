@@ -670,3 +670,39 @@ static void tandysl_speed_changed(void *p) {
 }
 
 device_t tandysl_device = {"Tandy 1000SL (video)", 0, tandysl_init, tandysl_close, NULL, tandysl_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the video array and CRTC, and where port FFE8h put the top
+ * 128k (the video memory is in RAM). A load maps it there and the video
+ * memory window as the registers say, and sets the timings. */
+static uint32_t tandysl_state_ram[2];
+static void tandysl_state_idle(void *p) {
+        tandysl_t *tandy = (tandysl_t *)p;
+        tandysl_state_ram[0] = tandy->ram_mapping.base;
+        tandysl_state_ram[1] = tandy->ram_mapping.enable;
+}
+static void tandysl_state_loaded(void *p) {
+        tandysl_t *tandy = (tandysl_t *)p;
+        if (tandysl_state_ram[1])
+                mem_mapping_set_addr(&tandy->ram_mapping, tandysl_state_ram[0], 0x20000);
+        else
+                mem_mapping_disable(&tandy->ram_mapping);
+        tandysl_recalcmapping(tandy);
+        tandysl_recalcaddress(tandy);
+        tandysl_recalctimings(tandy);
+}
+void tandysl_video_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(tandysl_t, mapping), LR_KEEP(tandysl_t, ram_mapping),
+                                         LR_KEEP(tandysl_t, vram_mapping), LR_KEEP(tandysl_t, vram),
+                                         LR_KEEP(tandysl_t, b8000),   LR_KEEP(tandysl_t, timer),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(tandysl_t);
+        st->keep = keep;
+        st->buf[0] = tandysl_state_ram;
+        st->buf_len[0] = sizeof(tandysl_state_ram);
+        st->idle = tandysl_state_idle;
+        st->loaded = tandysl_state_loaded;
+}
+#endif

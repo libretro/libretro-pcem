@@ -70,3 +70,14 @@ void *tandy_rom_init() {
 void tandy_rom_close(void *p) { free(p); }
 
 device_t tandy_rom_device = {"Tandy 1000SL/2 ROM", 0, tandy_rom_init, tandy_rom_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the ROM bank register; a load selects the bank again */
+static void tandy_rom_state_loaded(void *p) { tandy_rom_bank_write(0xffea, tandy_rom_bank, NULL); }
+void tandy_rom_state(void *p, lr_dev_state_t *st) {
+        st->buf[0] = &tandy_rom_bank;
+        st->buf_len[0] = sizeof(tandy_rom_bank);
+        st->loaded = tandy_rom_state_loaded;
+}
+#endif

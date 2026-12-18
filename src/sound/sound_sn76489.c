@@ -201,3 +201,17 @@ void sn76489_device_close(void *p) {
 
 device_t sn76489_device = {"TI SN74689 PSG", 0, sn76489_device_init, sn76489_device_close, NULL, NULL, NULL, NULL};
 device_t ncr8496_device = {"NCR8496 PSG", 0, ncr8496_device_init, sn76489_device_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the PSG, as it is (no pointers), and the mute PCjr's port 61h
+ * sets */
+void sn76489_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(sn76489_t);
+        st->keep = keep;
+        st->buf[0] = &sn76489_mute;
+        st->buf_len[0] = sizeof(sn76489_mute);
+}
+#endif
