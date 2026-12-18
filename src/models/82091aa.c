@@ -4,6 +4,9 @@
 #include "io.h"
 #include "lpt.h"
 #include "serial.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 #define AIP_AIPID 0x00
 #define AIP_AIPREV 0x01
@@ -220,3 +223,22 @@ void aip_82091aa_init(uint16_t base) {
         aip.regs[AIP_SBCFG2] = 0x02;
         aip.regs[AIP_IDECFG] = 0x01;
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load maps the FDC, the parallel and the
+ * serial ports from them, as their writes do */
+static void aip_state_loaded(void *p) {
+        static const int regs[] = {AIP_FCFG1, AIP_PCFG1, AIP_SACFG1, AIP_SBCFG1};
+        int idx = aip.idx, c;
+        for (c = 0; c < 4; c++) {
+                aip.idx = regs[c];
+                aip_write(1, aip.regs[regs[c]], NULL);
+        }
+        aip.idx = idx;
+}
+void aip_82091aa_state(lr_dev_state_t *st) {
+        st->buf[0] = &aip;
+        st->buf_len[0] = sizeof(aip);
+        st->loaded = aip_state_loaded;
+}
+#endif

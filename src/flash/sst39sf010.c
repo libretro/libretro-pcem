@@ -4,6 +4,9 @@
 #include "mem.h"
 #include "sst39sf010.h"
 #include "xi8088.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 typedef struct sst_t {
         int command_state;
@@ -227,3 +230,25 @@ static void sst_39sf010_close(void *p) {
 }
 
 device_t sst_39sf010_device = {"SST 39SF010 Flash BIOS", 0, sst_39sf010_init, sst_39sf010_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+/* Save states: the command state and the flash, which the BIOS image in
+ * memory is a copy of; a load puts that copy back and the ID mode's
+ * handlers as the state says */
+static void sst_state_loaded(void *p) {
+        sst_t *sst = (sst_t *)p;
+        if (romset != ROM_XI8088)
+                memcpy(rom, sst->data, 0x20000);
+        if (sst->id_mode)
+                set_id_mode(sst);
+        else
+                clear_id_mode(sst);
+}
+void sst_39sf010_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(sst_t, flash_path), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(sst_t);
+        st->keep = keep;
+        st->loaded = sst_state_loaded;
+}
+#endif

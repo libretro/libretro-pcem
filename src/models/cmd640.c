@@ -4,6 +4,9 @@
 #include "cmd640.h"
 #include "ide.h"
 #include "pci.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t card_cmd640[256];
 
@@ -67,3 +70,14 @@ void cmd640b_init(int card) {
         ide_pri_disable();
         ide_sec_disable();
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load enables the IDE channels as the
+ * command register says */
+static void cmd640_state_loaded(void *p) { cmd640_write(0, 0x04, card_cmd640[0x04], NULL); }
+void cmd640_state(lr_dev_state_t *st) {
+        st->buf[0] = card_cmd640;
+        st->buf_len[0] = sizeof(card_cmd640);
+        st->loaded = cmd640_state_loaded;
+}
+#endif

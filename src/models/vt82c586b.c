@@ -9,6 +9,9 @@
 #include "x86.h"
 
 #include "vt82c586b.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static struct {
         uint8_t pci_isa_bridge_regs[256];
@@ -507,3 +510,26 @@ void vt82c586b_init(int card, int pci_a, int pci_b, int pci_c, int pci_d) {
         ide_pri_disable();
         ide_sec_disable();
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the southbridge's functions. A load takes the USB and power
+ * management ports from where the live chip has them, then maps the IDE
+ * channels, the bus master, the USB and the power management ports where
+ * the loaded registers say, as their writes do. */
+static void vt82c586b_state_preload(void *p) {
+        io_removehandler(vt82c586b.usb.io_base, 0x20, usb_reg_read, NULL, NULL, usb_reg_write, NULL, NULL, NULL);
+        io_removehandler(vt82c586b.power.io_base, 0x0100, power_reg_read, NULL, NULL, power_reg_write, NULL, NULL, NULL);
+}
+static void vt82c586b_state_loaded(void *p) {
+        vt82c586b_ide_write(4, vt82c586b.ide_regs[4]);
+        vt82c586b_ide_write(0x40, vt82c586b.ide_regs[0x40]);
+        usb_update_io_mapping();
+        vt82c586b_power_write(0x49, vt82c586b.power_regs[0x49]);
+}
+void vt82c586b_state(lr_dev_state_t *st) {
+        st->buf[0] = &vt82c586b;
+        st->buf_len[0] = sizeof(vt82c586b);
+        st->preload = vt82c586b_state_preload;
+        st->loaded = vt82c586b_state_loaded;
+}
+#endif

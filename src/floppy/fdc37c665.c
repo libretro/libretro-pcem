@@ -6,6 +6,9 @@
 #include "lpt.h"
 #include "serial.h"
 #include "fdc37c665.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static uint8_t fdc37c665_lock[2];
 static int fdc37c665_curreg;
@@ -151,3 +154,26 @@ void fdc37c665_init() {
         fdc_update_densel_force(0);
         fdd_swap = 0;
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers; a load maps the serial and the parallel
+ * ports from them, as a write of a register does, and the FDC's port 3F1
+ * as the configuration lock leaves it */
+static void fdc37c665_state_loaded(void *p) {
+        uint8_t lock[2] = {fdc37c665_lock[0], fdc37c665_lock[1]};
+        fdc37c665_lock[0] = fdc37c665_lock[1] = 0x55;
+        fdc37c665_write(0x3f1, fdc37c665_regs[fdc37c665_curreg], NULL);
+        fdc37c665_lock[0] = lock[0];
+        fdc37c665_lock[1] = lock[1];
+        fdc_3f1_enable(!(lock[0] == 0x55 && lock[1] == 0x55));
+}
+void fdc37c665_state(lr_dev_state_t *st) {
+        st->buf[0] = fdc37c665_lock;
+        st->buf_len[0] = sizeof(fdc37c665_lock);
+        st->buf[1] = &fdc37c665_curreg;
+        st->buf_len[1] = sizeof(fdc37c665_curreg);
+        st->buf[2] = fdc37c665_regs;
+        st->buf_len[2] = sizeof(fdc37c665_regs);
+        st->loaded = fdc37c665_state_loaded;
+}
+#endif

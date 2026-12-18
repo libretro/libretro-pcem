@@ -6,6 +6,9 @@
 #include "pci.h"
 
 #include "mvp3.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static struct {
         uint8_t host_bridge_regs[256];
@@ -223,3 +226,12 @@ void mvp3_init() {
         smram_enable = mvp3_smram_enable;
         smram_disable = mvp3_smram_disable;
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the host and the PCI bridge registers (the shadow RAM comes
+ * back with the memory states) */
+void mvp3_state(lr_dev_state_t *st) {
+        st->buf[0] = &mvp3;
+        st->buf_len[0] = sizeof(mvp3);
+}
+#endif
