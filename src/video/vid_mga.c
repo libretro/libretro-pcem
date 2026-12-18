@@ -6070,3 +6070,46 @@ device_t millennium_device = {"Matrox Millennium",   0,
 device_t mystique_device = {"Matrox Mystique",     DEVICE_NOT_WORKING,       mystique_init,
                             mystique_close,        mystique_available,       mystique_speed_changed,
                             mystique_force_redraw, mystique_add_status_info, mystique_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+void svga_state_loaded(svga_t *svga);
+static void mystique_state_idle(void *p) {
+        mystique_t *mystique = (mystique_t *)p;
+        while (!FIFO_EMPTY || mystique->dma.state != DMA_STATE_IDLE) {
+                wake_fifo_thread_now(mystique);
+                thread_wait_event(mystique->fifo_not_full_event, 1);
+        }
+}
+static void mystique_state_loaded(void *p) {
+        mystique_t *mystique = (mystique_t *)p;
+        svga_state_loaded(&mystique->svga);
+        mystique_recalc_mapping(mystique);
+        mystique_pci_write(0, 0x30, mystique->pci_regs[0x30], mystique);
+}
+void mystique_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(mystique_t, bios_rom),
+                                         LR_KEEP(mystique_t, lfb_mapping),
+                                         LR_KEEP(mystique_t, ctrl_mapping),
+                                         LR_KEEP(mystique_t, iload_mapping),
+                                         LR_KEEP_SVGA(mystique_t, svga),
+                                         LR_KEEP(mystique_t, dma.lock),
+                                         LR_KEEP(mystique_t, softrap_pending_timer),
+                                         LR_KEEP(mystique_t, fifo),
+                                         LR_KEEP(mystique_t, fifo_read_idx),
+                                         LR_KEEP(mystique_t, fifo_write_idx),
+                                         LR_KEEP(mystique_t, fifo_thread),
+                                         LR_KEEP(mystique_t, wake_fifo_thread),
+                                         LR_KEEP(mystique_t, fifo_not_full_event),
+                                         LR_KEEP(mystique_t, wake_timer),
+                                         LR_KEEP_END};
+        mystique_t *mystique = (mystique_t *)p;
+        st->p = p;
+        st->size = sizeof(mystique_t);
+        st->keep = keep;
+        st->buf[0] = mystique->svga.vram;
+        st->buf_len[0] = (size_t)mystique->vram_size << 20;
+        st->idle = mystique_state_idle;
+        st->loaded = mystique_state_loaded;
+}
+#endif

@@ -1379,22 +1379,24 @@ static void voodoo_state_idle(void *p) {
         for (c = 0; c < set->nr_cards; c++)
                 voodoo_state_idle_one(set->voodoos[c]);
 }
+static void voodoo_state_loaded_one(voodoo_t *voodoo) {
+        int tmu, e;
+        for (tmu = 0; tmu < 2; tmu++) {
+                memset(voodoo->texture_present[tmu], 0, sizeof(voodoo->texture_present[0]));
+                for (e = 0; e < TEX_CACHE_MAX; e++)
+                        voodoo->texture_cache[tmu][e].base = -1;
+        }
+        voodoo->ncc_dirty[0] = voodoo->ncc_dirty[1] = 1;
+        voodoo->palette_dirty[0] = voodoo->palette_dirty[1] = 1;
+        voodoo->dirty_line_low = 0;
+        voodoo->dirty_line_high = 2047;
+        memset(voodoo->dirty_line, 1, sizeof(voodoo->dirty_line));
+}
 static void voodoo_state_loaded(void *p) {
         voodoo_set_t *set = ((voodoo_t *)p)->set;
-        int c, tmu, e;
-        for (c = 0; c < set->nr_cards; c++) {
-                voodoo_t *voodoo = set->voodoos[c];
-                for (tmu = 0; tmu < 2; tmu++) {
-                        memset(voodoo->texture_present[tmu], 0, sizeof(voodoo->texture_present[0]));
-                        for (e = 0; e < TEX_CACHE_MAX; e++)
-                                voodoo->texture_cache[tmu][e].base = -1;
-                }
-                voodoo->ncc_dirty[0] = voodoo->ncc_dirty[1] = 1;
-                voodoo->palette_dirty[0] = voodoo->palette_dirty[1] = 1;
-                voodoo->dirty_line_low = 0;
-                voodoo->dirty_line_high = 2047;
-                memset(voodoo->dirty_line, 1, sizeof(voodoo->dirty_line));
-        }
+        int c;
+        for (c = 0; c < set->nr_cards; c++)
+                voodoo_state_loaded_one(set->voodoos[c]);
         if (set->nr_cards == 2)
                 svga_set_override(set->voodoos[0]->svga, (set->voodoos[0]->fbiInit0 | set->voodoos[1]->fbiInit0) & 1);
         else
@@ -1463,4 +1465,13 @@ void voodoo_state(void *p, lr_dev_state_t *st) {
                 st->next = &second;
         }
 }
+/* The Banshee's and the Voodoo 3's 3D part: its memory is the card's video
+ * memory, which the card's own state holds, so it has no buffers here. */
+void voodoo_2d3d_state(voodoo_t *voodoo, lr_dev_state_t *st) {
+        voodoo_state_one(voodoo, st);
+        memset(st->buf, 0, sizeof(st->buf));
+        memset(st->buf_len, 0, sizeof(st->buf_len));
+}
+void voodoo_2d3d_state_idle(voodoo_t *voodoo) { voodoo_state_idle_one(voodoo); }
+void voodoo_2d3d_state_loaded(voodoo_t *voodoo) { voodoo_state_loaded_one(voodoo); }
 #endif

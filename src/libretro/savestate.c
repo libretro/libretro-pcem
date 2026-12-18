@@ -105,8 +105,11 @@ void ati28800_state(void *p, lr_dev_state_t *st);
 void ati18800_state(void *p, lr_dev_state_t *st);
 void tgui_state(void *p, lr_dev_state_t *st);
 void mach64_state(void *p, lr_dev_state_t *st);
+void mystique_state(void *p, lr_dev_state_t *st);
+void banshee_state(void *p, lr_dev_state_t *st);
+extern device_t voodoo_banshee_device, creative_voodoo_banshee_device, voodoo_3_2000_device, voodoo_3_3000_device;
 extern device_t tvga8900d_device, tvga9000b_device, ati28800_device, ati18800_device, ati_ega_wonder_800_device,
-        tgui9400cxi_device, tgui9440_device, mach64gx_device, mach64vt2_device;
+        tgui9400cxi_device, tgui9440_device, mach64gx_device, mach64vt2_device, millennium_device;
 void headland_state(lr_dev_state_t *st);
 void sst_39sf010_state(void *p, lr_dev_state_t *st);
 extern device_t sis496_device, sst_39sf010_device;
@@ -419,6 +422,11 @@ static const struct {
         {&ati28800_device, ati28800_state},
         {&mach64gx_device, mach64_state},
         {&mach64vt2_device, mach64_state},
+        {&millennium_device, mystique_state},
+        {&voodoo_banshee_device, banshee_state},
+        {&creative_voodoo_banshee_device, banshee_state},
+        {&voodoo_3_2000_device, banshee_state},
+        {&voodoo_3_3000_device, banshee_state},
         {&s3_virge_375_device, s3_virge_state},
         {&intel_flash_bxt_ami_device, intel_flash_state},
         {&intel_flash_bxt_device, intel_flash_state},

@@ -2780,3 +2780,63 @@ device_t voodoo_3_3000_device = {"Voodoo 3 3000 PCI",  DEVICE_PCI,
                                  v3_3000_available,    banshee_speed_changed,
                                  banshee_force_redraw, banshee_add_status_info,
                                  banshee_sdram_config};
+
+#ifdef __LIBRETRO__
+/* Save states: the card's registers and video memory, with its 3D part (the
+ * voodoo_t) chained after it. The 3D part's FIFO, command FIFO and render
+ * threads are let finish first. A load takes the card's ports from where the
+ * live card has them and sets them, the memory windows and the BIOS where the
+ * loaded registers say. */
+#include "libretro_state.h"
+void svga_state_loaded(svga_t *svga);
+void voodoo_2d3d_state(voodoo_t *voodoo, lr_dev_state_t *st);
+void voodoo_2d3d_state_idle(voodoo_t *voodoo);
+void voodoo_2d3d_state_loaded(voodoo_t *voodoo);
+static void banshee_io_remove(banshee_t *banshee) {
+        io_removehandler(0x03c0, 0x0020, banshee_in, NULL, NULL, banshee_out, NULL, NULL, banshee);
+        if (banshee->ioBaseAddr)
+                io_removehandler(banshee->ioBaseAddr, 0x0100, banshee_ext_in, NULL, banshee_ext_inl, banshee_ext_out, NULL,
+                                 banshee_ext_outl, banshee);
+}
+static void banshee_state_idle(void *p) { voodoo_2d3d_state_idle(((banshee_t *)p)->voodoo); }
+static void banshee_state_preload(void *p) {
+        banshee_t *banshee = (banshee_t *)p;
+        if (banshee->pci_regs[PCI_REG_COMMAND] & PCI_COMMAND_IO)
+                banshee_io_remove(banshee);
+}
+static void banshee_state_loaded(void *p) {
+        banshee_t *banshee = (banshee_t *)p;
+        svga_state_loaded(&banshee->svga);
+        if (banshee->pci_regs[PCI_REG_COMMAND] & PCI_COMMAND_IO) {
+                io_sethandler(0x03c0, 0x0020, banshee_in, NULL, NULL, banshee_out, NULL, NULL, banshee);
+                if (banshee->ioBaseAddr)
+                        io_sethandler(banshee->ioBaseAddr, 0x0100, banshee_ext_in, NULL, banshee_ext_inl, banshee_ext_out,
+                                      NULL, banshee_ext_outl, banshee);
+        }
+        banshee_updatemapping(banshee);
+        banshee_pci_write(0, 0x30, banshee->pci_regs[0x30], banshee);
+        voodoo_2d3d_state_loaded(banshee->voodoo);
+}
+void banshee_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(banshee_t, svga),
+                                         LR_KEEP(banshee_t, bios_rom),
+                                         LR_KEEP(banshee_t, linear_mapping),
+                                         LR_KEEP(banshee_t, reg_mapping_low),
+                                         LR_KEEP(banshee_t, reg_mapping_high),
+                                         LR_KEEP(banshee_t, voodoo),
+                                         LR_KEEP_END};
+        static lr_dev_state_t voodoo_st;
+        banshee_t *banshee = (banshee_t *)p;
+        st->p = p;
+        st->size = sizeof(banshee_t);
+        st->keep = keep;
+        st->buf[0] = banshee->svga.vram;
+        st->buf_len[0] = (size_t)banshee->svga.vram_mask + 1;
+        st->idle = banshee_state_idle;
+        st->preload = banshee_state_preload;
+        st->loaded = banshee_state_loaded;
+        memset(&voodoo_st, 0, sizeof(voodoo_st));
+        voodoo_2d3d_state(banshee->voodoo, &voodoo_st);
+        st->next = &voodoo_st;
+}
+#endif
