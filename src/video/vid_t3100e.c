@@ -619,3 +619,45 @@ void t3100e_speed_changed(void *p) {
 }
 
 device_t t3100e_device = {"Toshiba T3100e", 0, t3100e_init, t3100e_close, NULL, t3100e_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the LCD controller with its CGA (chained after it) and video
+ * memory, and the options the system port set; a load sets the attributes
+ * and timings again */
+void cga_state(void *p, lr_dev_state_t *st);
+static lr_dev_state_t t3100e_state_cga, t3100e_state_opts;
+static void t3100e_state_loaded(void *p) {
+        t3100e_t *t3100e = (t3100e_t *)p;
+        t3100e_recalcattrs(t3100e);
+        t3100e_recalctimings(t3100e);
+}
+void t3100e_video_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(t3100e_t, mapping), LR_KEEP(t3100e_t, cga), LR_KEEP(t3100e_t, vram), LR_KEEP_END};
+        static const struct {
+                void *p;
+                size_t n;
+        } opts[] = {
+        {&st_video_options, sizeof(st_video_options)}, {&st_display_internal, sizeof(st_display_internal)}};
+        t3100e_t *t3100e = (t3100e_t *)p;
+        unsigned c;
+        st->p = p;
+        st->size = sizeof(t3100e_t);
+        st->keep = keep;
+        st->buf[0] = t3100e->vram;
+        st->buf_len[0] = 0x8000;
+        st->loaded = t3100e_state_loaded;
+        memset(&t3100e_state_cga, 0, sizeof(t3100e_state_cga));
+        memset(&t3100e_state_opts, 0, sizeof(t3100e_state_opts));
+        cga_state(&t3100e->cga, &t3100e_state_cga);
+        /* the CGA's memory is the card's */
+        t3100e_state_cga.buf[0] = NULL;
+        t3100e_state_cga.buf_len[0] = 0;
+        for (c = 0; c < sizeof(opts) / sizeof(opts[0]); c++) {
+                t3100e_state_opts.buf[c] = opts[c].p;
+                t3100e_state_opts.buf_len[c] = opts[c].n;
+        }
+        t3100e_state_cga.next = &t3100e_state_opts;
+        st->next = &t3100e_state_cga;
+}
+#endif

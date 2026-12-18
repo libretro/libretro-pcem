@@ -610,3 +610,46 @@ static device_config_t t1000_config[] = {
         {.type = -1}};
 
 device_t t1000_device = {"Toshiba T1000", 0, t1000_init, t1000_close, NULL, t1000_speed_changed, NULL, NULL, t1000_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the LCD controller with its CGA (chained after it) and video
+ * memory, and the options the system port set; a load sets the attributes
+ * and timings again */
+void cga_state(void *p, lr_dev_state_t *st);
+static lr_dev_state_t t1000_state_cga, t1000_state_opts;
+static void t1000_state_loaded(void *p) {
+        t1000_t *t1000 = (t1000_t *)p;
+        t1000_recalcattrs(t1000);
+        t1000_recalctimings(t1000);
+}
+void t1000_video_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(t1000_t, mapping), LR_KEEP(t1000_t, cga), LR_KEEP(t1000_t, vram), LR_KEEP_END};
+        static const struct {
+                void *p;
+                size_t n;
+        } opts[] = {
+        {&st_video_options, sizeof(st_video_options)}, {&st_enabled, sizeof(st_enabled)},
+        {&st_display_internal, sizeof(st_display_internal)}, {&language, sizeof(language)}};
+        t1000_t *t1000 = (t1000_t *)p;
+        unsigned c;
+        st->p = p;
+        st->size = sizeof(t1000_t);
+        st->keep = keep;
+        st->buf[0] = t1000->vram;
+        st->buf_len[0] = 0x4000;
+        st->loaded = t1000_state_loaded;
+        memset(&t1000_state_cga, 0, sizeof(t1000_state_cga));
+        memset(&t1000_state_opts, 0, sizeof(t1000_state_opts));
+        cga_state(&t1000->cga, &t1000_state_cga);
+        /* the CGA's memory is the card's */
+        t1000_state_cga.buf[0] = NULL;
+        t1000_state_cga.buf_len[0] = 0;
+        for (c = 0; c < sizeof(opts) / sizeof(opts[0]); c++) {
+                t1000_state_opts.buf[c] = opts[c].p;
+                t1000_state_opts.buf_len[c] = opts[c].n;
+        }
+        t1000_state_cga.next = &t1000_state_opts;
+        st->next = &t1000_state_cga;
+}
+#endif

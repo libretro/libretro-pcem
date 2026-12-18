@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 6
+#define LR_STATE_VERSION 7
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -125,6 +125,12 @@ void keyboard_pcjr_state(lr_dev_state_t *st);
 void amstrad_state(lr_dev_state_t *st);
 void keyboard_amstrad_state(lr_dev_state_t *st);
 void keyboard_olim24_state(lr_dev_state_t *st);
+void t1000_sys_state(lr_dev_state_t *st);
+void tc8521_state(lr_dev_state_t *st);
+void t3100e_state(lr_dev_state_t *st);
+void t1000_video_state(void *p, lr_dev_state_t *st);
+void t3100e_video_state(void *p, lr_dev_state_t *st);
+extern device_t t1000_device, t3100e_device;
 void *mouse_amstrad_state_init(void);
 size_t mouse_amstrad_state(void);
 void *mouse_olim24_state_init(void);
@@ -326,7 +332,9 @@ enum {
         LR_BOARD_MVP3,            /*VIA MVP3, VT82C586B, W83877TF*/
         LR_BOARD_SCAT,            /*C&T SCAT or SCATsx*/
         LR_BOARD_HEADLAND,        /*Headland HT18*/
-        LR_BOARD_LASERXT          /*an XT with the Laser XT's EMS*/
+        LR_BOARD_LASERXT,         /*an XT with the Laser XT's EMS*/
+        LR_BOARD_T1000,           /*Toshiba T1000 / T1200*/
+        LR_BOARD_T3100E           /*Toshiba T3100e*/
 };
 
 static int lr_state_board(void) {
@@ -365,6 +373,11 @@ static int lr_state_board(void) {
         case ROM_LTXT:
         case ROM_LXT3:
                 return LR_BOARD_LASERXT;
+        case ROM_T1000:
+        case ROM_T1200:
+                return LR_BOARD_T1000;
+        case ROM_T3100E:
+                return LR_BOARD_T3100E;
         case ROM_IBMAT:
         case ROM_IBMXT286:
         case ROM_COMPAQ_PII:
@@ -513,6 +526,8 @@ static const struct {
         {&m24_device, m24_state},
         {&paradise_pvga1a_pc2086_device, paradise_state},
         {&paradise_pvga1a_pc3086_device, paradise_state},
+        {&t1000_device, t1000_video_state},
+        {&t3100e_device, t3100e_video_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -771,7 +786,8 @@ static void ss_chipset(lr_ss_t *s) {
                         neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
-                        headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state};
+                        headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state,
+                        t1000_sys_state, tc8521_state, t3100e_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -924,6 +940,8 @@ static void lr_state_board_preload(int board) {
                 lr_state_part_hook(pc87306_state, 1);
         if (board == LR_BOARD_MVP3)
                 lr_state_part_hook(vt82c586b_state, 1);
+        if (board == LR_BOARD_T1000)
+                lr_state_part_hook(t1000_sys_state, 1);
 }
 
 /* after a load: what the board's registers stand for */
@@ -950,6 +968,12 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_LASERXT:
                 lr_state_part_hook(laserxt_state, 2);
+                break;
+        case LR_BOARD_T1000:
+                lr_state_part_hook(t1000_sys_state, 2);
+                break;
+        case LR_BOARD_T3100E:
+                lr_state_part_hook(t3100e_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

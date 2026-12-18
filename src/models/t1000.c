@@ -605,3 +605,36 @@ void xt_t1200_init() {
         nvr_tc8521_init();
         /* No gameport, and no provision to fit one 	device_add(&gameport_device); */
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the system control, ROM drive, NVRAM and EMS registers, the
+ * CONFIG.SYS and T1200 NVRAMs. A load moves the EMS ports from where the
+ * live machine has them and maps the ROM drive, conventional memory and EMS
+ * pages as the registers say. */
+static const lr_keep_t t1000_sys_keep[] = {LR_KEEP(struct t1000_system, romdrive), LR_KEEP(struct t1000_system, rom_mapping),
+                                           LR_KEEP(struct t1000_system, nvr_mapping), LR_KEEP(struct t1000_system, mapping),
+                                           LR_KEEP_END};
+static void t1000_sys_state_preload(void *p) { ems_set_port(&t1000, 7); }
+static void t1000_sys_state_loaded(void *p) {
+        uint8_t port = t1000.ems_port_index;
+        t1000.ems_port = 0;
+        ems_set_port(&t1000, port);
+        write_t1000_rom_ctl(0xc8, t1000.rom_ctl, &t1000);
+        ems_set_640k(&t1000, t1000.is_640k);
+        ems_set_hardram(&t1000, t1000.ems_base);
+        if (romset == ROM_T1200 && t1000.turbo != 0xff)
+                cpu_set_turbo(t1000.turbo ? 1 : 0);
+}
+void t1000_sys_state(lr_dev_state_t *st) {
+        st->p = &t1000;
+        st->size = sizeof(t1000);
+        st->keep = t1000_sys_keep;
+        st->buf[0] = t1000_nvram;
+        st->buf_len[0] = sizeof(t1000_nvram);
+        st->buf[1] = t1200_nvram;
+        st->buf_len[1] = sizeof(t1200_nvram);
+        st->preload = t1000_sys_state_preload;
+        st->loaded = t1000_sys_state_loaded;
+}
+#endif
