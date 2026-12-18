@@ -67,3 +67,12 @@ void mca_add(uint8_t (*read)(int addr, void *priv), void (*write)(int addr, uint
                 }
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the slot selected for setup */
+void mca_state(lr_dev_state_t *st) {
+        st->buf[0] = &mca_index;
+        st->buf_len[0] = sizeof(mca_index);
+}
+#endif

@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 10
+#define LR_STATE_VERSION 11
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -139,6 +139,20 @@ void scamp_state(lr_dev_state_t *st);
 void ps1_state(lr_dev_state_t *st);
 void ps2_state(lr_dev_state_t *st);
 void vl82c480_state(lr_dev_state_t *st);
+void ps2_mca_state(lr_dev_state_t *st);
+void dma_ps2_state(lr_dev_state_t *st);
+void mca_state(lr_dev_state_t *st);
+void ps2_nvr_state(void *p, lr_dev_state_t *st);
+extern device_t ps2_nvr_device;
+extern PIT pit2;
+/* the PS/2's second PIT (its watchdog), as the first */
+static void pit2_state(lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(PIT, timer), LR_KEEP(PIT, pit_nr), LR_KEEP(PIT, set_out_funcs),
+                                         LR_KEEP_END};
+        st->p = &pit2;
+        st->size = sizeof(pit2);
+        st->keep = keep;
+}
 void ps1_m2121_svga_state(void *p, lr_dev_state_t *st);
 void ps1_audio_state(void *p, lr_dev_state_t *st);
 extern device_t ps1vga_device, ps1_m2121_svga_device, gd5426_ps1_device, ps1_audio_device;
@@ -360,7 +374,8 @@ enum {
         LR_BOARD_WD76C10,         /*WD76C10*/
         LR_BOARD_SCAMP,           /*VLSI SCAMP*/
         LR_BOARD_PS1,             /*IBM PS/1*/
-        LR_BOARD_PS2M30           /*IBM PS/2 Model 30-286*/
+        LR_BOARD_PS2M30,          /*IBM PS/2 Model 30-286*/
+        LR_BOARD_PS2MCA           /*IBM PS/2 Model 70 (MCA)*/
 };
 
 static int lr_state_board(void) {
@@ -430,6 +445,9 @@ static int lr_state_board(void) {
                 return LR_BOARD_PS1;
         case ROM_IBMPS2_M30_286:
                 return LR_BOARD_PS2M30;
+        case ROM_IBMPS2_M70_TYPE3:
+        case ROM_IBMPS2_M70_TYPE4:
+                return LR_BOARD_PS2MCA;
         case ROM_CMDPC30:
                 return LR_BOARD_CBM;
         case ROM_DELL200:
@@ -588,6 +606,7 @@ static const struct {
         {&ps1_m2121_svga_device, ps1_m2121_svga_state},
         {&gd5426_ps1_device, gd5429_state},
         {&ps1_audio_device, ps1_audio_state},
+        {&ps2_nvr_device, ps2_nvr_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -849,7 +868,8 @@ static void ss_chipset(lr_ss_t *s) {
                         headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state,
                         t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
                         dells200_state, cs8230_state, sl82c460_state, acc2036_state, wd76c10_state,
-                        scamp_state, ps1_state, ps2_state, vl82c480_state};
+                        scamp_state, ps1_state, ps2_state, vl82c480_state, ps2_mca_state, dma_ps2_state,
+                        mca_state, pit2_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -1060,6 +1080,9 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_PS2M30:
                 lr_state_part_hook(ps2_state, 2);
+                break;
+        case LR_BOARD_PS2MCA:
+                lr_state_part_hook(ps2_mca_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

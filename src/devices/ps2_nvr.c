@@ -94,3 +94,14 @@ static void ps2_nvr_close(void *p) {
 }
 
 device_t ps2_nvr_device = {"PS/2 NVRRAM", 0, ps2_nvr_init, ps2_nvr_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the address and the 8 KB */
+void ps2_nvr_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(ps2_nvr_t);
+        st->keep = keep;
+}
+#endif

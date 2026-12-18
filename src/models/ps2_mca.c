@@ -48,6 +48,11 @@ static struct {
 
         int pending_cache_miss;
 } ps2;
+#ifdef __LIBRETRO__
+/* for save states: whether the Model 70's port 102h (1) and the VGA's POS
+ * register (2) were written */
+static int ps2_state_written;
+#endif
 
 /*The model 70 type 3/4 BIOS performs cache testing. Since PCem doesn't have any
   proper cache emulation, it's faked a bit here.
@@ -410,6 +415,9 @@ static void model_70_type3_write(uint16_t port, uint8_t val) {
                         }
                 }
                 ps2.option[0] = val;
+#ifdef __LIBRETRO__
+                ps2_state_written |= 1;
+#endif
                 break;
         case 0x105:
                 ps2.option[3] = val;
@@ -612,6 +620,9 @@ static void ps2_mca_write(uint16_t port, uint8_t val, void *p) {
                                         vga_enable(mb_vga);
                         }
                         ps2.pos_vga = val;
+#ifdef __LIBRETRO__
+                        ps2_state_written |= 2;
+#endif
                 } else if (ps2.adapter_setup & PS2_ADAPTER_SETUP)
                         mca_write(port, val);
                 break;
@@ -990,3 +1001,63 @@ void ps2_mca_board_model_80_type2_init() {
                 mem_mapping_disable(&ps2.expansion_mapping);
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the system board's registers, the memory encoding and cache
+ * diagnostic registers, the memory expansion's POS registers and the faked
+ * cache; a load sets the serial and parallel ports and the VGA's enable as
+ * they were written, and maps conventional memory or the cache, the split
+ * and the expansion memory, and the ROM timings, as the registers say (the
+ * Model 70; the shadow states are the memory's) */
+static const lr_keep_t ps2_state_keep[] = {LR_KEEP(__typeof__(ps2), shadow_mapping),
+                                           LR_KEEP(__typeof__(ps2), split_mapping),
+                                           LR_KEEP(__typeof__(ps2), expansion_mapping),
+                                           LR_KEEP(__typeof__(ps2), cache_mapping),
+                                           LR_KEEP(__typeof__(ps2), planar_read),
+                                           LR_KEEP(__typeof__(ps2), planar_write),
+                                           LR_KEEP_END};
+static void ps2_mca_state_loaded(void *p) {
+        if (romset != ROM_IBMPS2_M70_TYPE3 && romset != ROM_IBMPS2_M70_TYPE4)
+                return;
+        if (ps2_state_written & 1)
+                model_70_type3_write(0x102, ps2.option[0]);
+        if ((ps2_state_written & 2) && mb_vga) {
+                vga_disable(mb_vga);
+                if (ps2.pos_vga & 1)
+                        vga_enable(mb_vga);
+        }
+        mem_mapping_disable(&ps2.split_mapping);
+        mem_encoding_update();
+        if (ps2.mem_regs[2] & 0x01)
+                ram_mid_mapping.flags |= MEM_MAPPING_ROM;
+        else
+                ram_mid_mapping.flags &= ~MEM_MAPPING_ROM;
+        if ((ps2.mem_regs[1] & 0x10) && (ps2.mem_regs[2] & 0x21) == 0x20) {
+                mem_mapping_disable(&ram_low_mapping);
+                mem_mapping_enable(&ps2.cache_mapping);
+        } else {
+                mem_mapping_disable(&ps2.cache_mapping);
+                mem_mapping_enable(&ram_low_mapping);
+        }
+        if (mem_size > 8192) {
+                if (ps2.mem_pos_regs[2] & 1)
+                        mem_mapping_enable(&ps2.expansion_mapping);
+                else
+                        mem_mapping_disable(&ps2.expansion_mapping);
+        }
+        mca_set_index(ps2.adapter_setup & 7);
+}
+void ps2_mca_state(lr_dev_state_t *st) {
+        st->p = &ps2;
+        st->size = sizeof(ps2);
+        st->keep = ps2_state_keep;
+        st->buf[0] = ps2_cache;
+        st->buf_len[0] = sizeof(ps2_cache);
+        st->buf[1] = ps2_cache_valid;
+        st->buf_len[1] = sizeof(ps2_cache_valid);
+        st->buf[2] = &ps2_state_written;
+        st->buf_len[2] = sizeof(ps2_state_written);
+        st->loaded = ps2_mca_state_loaded;
+}
+#endif
