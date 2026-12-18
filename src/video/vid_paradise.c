@@ -411,3 +411,25 @@ device_t paradise_pvga1a_oli_go481_device = {"Paradise PVGA1A (Olivetti GO481)",
                                              paradise_speed_changed,
                                              paradise_force_redraw,
                                              paradise_add_status_info};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 256 KB; a load maps its window and banks as
+ * the registers say */
+void svga_state_loaded(svga_t *svga);
+static void paradise_state_loaded(void *p) {
+        paradise_t *paradise = (paradise_t *)p;
+        svga_state_loaded(&paradise->svga);
+        paradise_remap(paradise);
+}
+void paradise_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(paradise_t, svga), LR_KEEP(paradise_t, bios_rom), LR_KEEP_END};
+        paradise_t *paradise = (paradise_t *)p;
+        st->p = p;
+        st->size = sizeof(paradise_t);
+        st->keep = keep;
+        st->buf[0] = paradise->svga.vram;
+        st->buf_len[0] = (size_t)paradise->svga.vram_mask + 1;
+        st->loaded = paradise_state_loaded;
+}
+#endif

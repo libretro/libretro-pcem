@@ -481,3 +481,19 @@ device_config_t pc1512_config[] = {{.name = "display_type",
 
 device_t pc1512_device = {"Amstrad PC1512 (video)", 0,    pc1512_init, pc1512_close, NULL,
                           pc1512_speed_changed,     NULL, NULL,        pc1512_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 64 KB */
+static void pc1512_state_loaded(void *p) { pc1512_recalctimings((pc1512_t *)p); }
+void pc1512_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pc1512_t, mapping), LR_KEEP(pc1512_t, timer), LR_KEEP(pc1512_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(pc1512_t);
+        st->keep = keep;
+        st->buf[0] = ((pc1512_t *)p)->vram;
+        st->buf_len[0] = 0x10000;
+        st->loaded = pc1512_state_loaded;
+}
+#endif

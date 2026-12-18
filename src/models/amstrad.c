@@ -195,3 +195,24 @@ device_t ams1512_device = {"Amstrad PC1512 (BIOS)", 0, ams1512_init, NULL, NULL,
 device_t ams2086_device = {"Amstrad PC2086 (BIOS)", 0, ams1512_init, NULL, NULL, NULL, NULL, NULL, ams2086_config};
 
 device_t ams3086_device = {"Amstrad PC3086 (BIOS)", 0, ams1512_init, NULL, NULL, NULL, NULL, NULL, ams3086_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: port DEADh, the PC1640's latch and the mouse counters; and
+ * the Amstrad mouse's buttons (lr_state_mouse) */
+static lr_dev_state_t amstrad_state_more;
+void amstrad_state(lr_dev_state_t *st) {
+        st->buf[0] = &amstrad_dead;
+        st->buf_len[0] = sizeof(amstrad_dead);
+        st->buf[1] = &amstrad_latch;
+        st->buf_len[1] = sizeof(amstrad_latch);
+        st->buf[2] = &mousex;
+        st->buf_len[2] = sizeof(mousex);
+        st->buf[3] = &mousey;
+        st->buf_len[3] = sizeof(mousey);
+        memset(&amstrad_state_more, 0, sizeof(amstrad_state_more));
+        st->next = &amstrad_state_more;
+}
+void *mouse_amstrad_state_init(void) { return (void *)mouse_amstrad_init; }
+size_t mouse_amstrad_state(void) { return sizeof(mouse_amstrad_t); }
+#endif

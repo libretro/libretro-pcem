@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 5
+#define LR_STATE_VERSION 6
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -122,6 +122,20 @@ void pssj_state(void *p, lr_dev_state_t *st);
 void tandy_rom_state(void *p, lr_dev_state_t *st);
 void tandy_eeprom_state(void *p, lr_dev_state_t *st);
 void keyboard_pcjr_state(lr_dev_state_t *st);
+void amstrad_state(lr_dev_state_t *st);
+void keyboard_amstrad_state(lr_dev_state_t *st);
+void keyboard_olim24_state(lr_dev_state_t *st);
+void *mouse_amstrad_state_init(void);
+size_t mouse_amstrad_state(void);
+void *mouse_olim24_state_init(void);
+size_t mouse_olim24_state(void);
+void pc1512_state(void *p, lr_dev_state_t *st);
+void pc1640_state(void *p, lr_dev_state_t *st);
+void pc200_state(void *p, lr_dev_state_t *st);
+void m24_state(void *p, lr_dev_state_t *st);
+void paradise_state(void *p, lr_dev_state_t *st);
+extern device_t pc1512_device, pc1640_device, pc200_device, ppc512_device, m24_device, paradise_pvga1a_pc2086_device,
+        paradise_pvga1a_pc3086_device, ams1512_device, ams2086_device, ams3086_device;
 extern device_t pcjr_video_device, pcjr_device, tandy_device, tandy1000_device, tandy1000hx_device, tandysl_device,
         sn76489_device, ncr8496_device, pssj_device, tandy_rom_device, tandy_eeprom_device;
 void zenith_scratchpad_state(void *p, lr_dev_state_t *st);
@@ -340,6 +354,13 @@ static int lr_state_board(void) {
         case ROM_TANDY:
         case ROM_TANDY1000HX:
         case ROM_TANDY1000SL2:
+        case ROM_PC1512:
+        case ROM_PC1640:
+        case ROM_PC200:
+        case ROM_PPC512:
+        case ROM_PC2086:
+        case ROM_PC3086:
+        case ROM_OLIM24:
                 return LR_BOARD_XT;
         case ROM_LTXT:
         case ROM_LXT3:
@@ -482,6 +503,16 @@ static const struct {
         {&pssj_device, pssj_state},
         {&tandy_rom_device, tandy_rom_state},
         {&tandy_eeprom_device, tandy_eeprom_state},
+        {&ams1512_device, NULL},
+        {&ams2086_device, NULL},
+        {&ams3086_device, NULL},
+        {&pc1512_device, pc1512_state},
+        {&pc1640_device, pc1640_state},
+        {&pc200_device, pc200_state},
+        {&ppc512_device, pc200_state},
+        {&m24_device, m24_state},
+        {&paradise_pvga1a_pc2086_device, paradise_state},
+        {&paradise_pvga1a_pc3086_device, paradise_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -526,6 +557,10 @@ static size_t lr_state_mouse(void **p, const lr_keep_t **keep) {
                 return mouse_serial_state(keep);
         if (init == mouse_ps2_state_init(0) || init == mouse_ps2_state_init(1))
                 return mouse_ps2_state();
+        if (init == mouse_amstrad_state_init())
+                return mouse_amstrad_state();
+        if (init == mouse_olim24_state_init())
+                return mouse_olim24_state();
         return (size_t)-1;
 }
 
@@ -736,7 +771,7 @@ static void ss_chipset(lr_ss_t *s) {
                         neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
                         cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
-                        headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state};
+                        headland_state,     laserxt_state,     jim_state,     keyboard_pcjr_state, amstrad_state, keyboard_amstrad_state, keyboard_olim24_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
