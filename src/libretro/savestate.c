@@ -99,6 +99,8 @@ void intel_batman_state(lr_dev_state_t *st);
 void mvp3_state(lr_dev_state_t *st);
 void vt82c586b_state(lr_dev_state_t *st);
 void sis496_state(void *p, lr_dev_state_t *st);
+void scat_state(lr_dev_state_t *st);
+void headland_state(lr_dev_state_t *st);
 void sst_39sf010_state(void *p, lr_dev_state_t *st);
 extern device_t sis496_device, sst_39sf010_device;
 void serial1_remove(void);
@@ -278,7 +280,9 @@ enum {
         LR_BOARD_SIS496,          /*SiS 496/497*/
         LR_BOARD_BATMAN,          /*430LX, SIO, FDC37C665*/
         LR_BOARD_PB520R,          /*430LX, SIO, CMD640, 82091AA*/
-        LR_BOARD_MVP3             /*VIA MVP3, VT82C586B, W83877TF*/
+        LR_BOARD_MVP3,            /*VIA MVP3, VT82C586B, W83877TF*/
+        LR_BOARD_SCAT,            /*C&T SCAT or SCATsx*/
+        LR_BOARD_HEADLAND         /*Headland HT18*/
 };
 
 static int lr_state_board(void) {
@@ -342,13 +346,26 @@ static int lr_state_board(void) {
                 return LR_BOARD_PB520R;
         case ROM_FIC_VA503P:
                 return LR_BOARD_MVP3;
+        case ROM_AWARD286:
+        case ROM_GDC212M:
+        case ROM_GW286CT:
+        case ROM_HYUNDAI_SUPER286TR:
+        case ROM_SPC4200P:
+        case ROM_SPC4216P:
+        case ROM_SPC4620P:
+        case ROM_KMXC02:
+                return LR_BOARD_SCAT;
+        case ROM_TG286M:
+        case ROM_AMA932J:
+        case ROM_AMI386SX:
+                return LR_BOARD_HEADLAND;
         }
         return LR_BOARD_NONE;
 }
 
 /* the board's Super I/O chip, which maps the serial ports where it likes */
 static int lr_state_board_superio(int board) {
-        return board >= LR_BOARD_PIIX_PC87306 && board != LR_BOARD_SIS496;
+        return board >= LR_BOARD_PIIX_PC87306 && board <= LR_BOARD_MVP3 && board != LR_BOARD_SIS496;
 }
 /* ... and a PIIX */
 static int lr_state_board_piix(int board) { return board >= LR_BOARD_PIIX_PC87306 && board <= LR_BOARD_PIIX4_W83977TF; }
@@ -650,7 +667,8 @@ static void ss_chipset(lr_ss_t *s) {
                 static void (*const parts[])(lr_dev_state_t *) = {
                         neat_state,         opti495_state,     pc87306_state, pc87307_state,      um8669f_state,
                         w83977tf_state,     fdc37c93x_state,   sio_state,     fdc37c665_state,    aip_82091aa_state,
-                        cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state};
+                        cmd640_state,       intel_batman_state, mvp3_state,   vt82c586b_state,    scat_state,
+                        headland_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -820,6 +838,12 @@ static void lr_state_board_loaded(int board) {
         case LR_BOARD_MVP3:
                 lr_state_part_hook(vt82c586b_state, 2);
                 w83877tf_state_loaded();
+                break;
+        case LR_BOARD_SCAT:
+                lr_state_part_hook(scat_state, 2);
+                break;
+        case LR_BOARD_HEADLAND:
+                lr_state_part_hook(headland_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

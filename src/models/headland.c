@@ -5,6 +5,9 @@
 #include "x86.h"
 
 #include "headland.h"
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+#endif
 
 static int headland_index;
 static uint8_t headland_regs[256];
@@ -501,3 +504,39 @@ void headland_init() {
 
         headland_memmap_state_update();
 }
+
+#ifdef __LIBRETRO__
+/* Save states: the registers, the control and EMS map registers and port
+ * 92h; a load maps the BIOS as control register 4 says and the memory with
+ * its EMS pages again */
+static void headland_state_loaded(void *p) {
+        int c;
+        for (c = 0; c < 4; c++) {
+                if (headland_regs_cr[4] & 1)
+                        mem_mapping_disable(&bios_mapping[c]);
+                else
+                        mem_mapping_enable(&bios_mapping[c]);
+        }
+        headland_memmap_state_update();
+}
+static lr_dev_state_t headland_state_more;
+void headland_state(lr_dev_state_t *st) {
+        st->buf[0] = headland_regs;
+        st->buf_len[0] = sizeof(headland_regs);
+        st->buf[1] = headland_regs_cr;
+        st->buf_len[1] = sizeof(headland_regs_cr);
+        st->buf[2] = headland_ems_mr;
+        st->buf_len[2] = sizeof(headland_ems_mr);
+        st->buf[3] = &headland_index;
+        st->buf_len[3] = sizeof(headland_index);
+        memset(&headland_state_more, 0, sizeof(headland_state_more));
+        headland_state_more.buf[0] = &headland_port_92;
+        headland_state_more.buf_len[0] = sizeof(headland_port_92);
+        headland_state_more.buf[1] = &headland_ems_mar;
+        headland_state_more.buf_len[1] = sizeof(headland_ems_mar);
+        headland_state_more.buf[2] = &headland_cri;
+        headland_state_more.buf_len[2] = sizeof(headland_cri);
+        st->next = &headland_state_more;
+        st->loaded = headland_state_loaded;
+}
+#endif
