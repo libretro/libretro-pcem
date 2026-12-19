@@ -1,4 +1,4 @@
-#ifdef __ARM_EABI__
+#if defined __ARM_EABI__ || (defined __arm__ && defined __APPLE__)
 
 #include <math.h>
 #include "ibm.h"

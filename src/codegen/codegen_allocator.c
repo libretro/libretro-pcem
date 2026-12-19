@@ -113,7 +113,7 @@ void codegen_allocator_free(mem_block_t *block) {
 uint8_t *codeblock_allocator_get_ptr(mem_block_t *block) { return &mem_block_alloc[block->offset]; }
 
 void codegen_allocator_clean_blocks(struct mem_block_t *block) {
-#if (defined __ARM_EABI__ || defined __aarch64__) && !defined(PCEM_NO_JIT)
+#if (defined __ARM_EABI__ || (defined __arm__ && defined __APPLE__) || defined __aarch64__) && !defined(PCEM_NO_JIT)
         while (1) {
                 __clear_cache(&mem_block_alloc[block->offset], &mem_block_alloc[block->offset + MEM_BLOCK_SIZE]);
                 if (block->next)
