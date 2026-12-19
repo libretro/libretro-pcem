@@ -118,6 +118,9 @@ int im1024_input_byte(pgc_core_t *pgc, uint8_t *result) {
         } else {
                 *result = fifo_read(im1024);
         }
+#ifdef __LIBRETRO__
+        pgc_state_byte_taken(pgc, *result);
+#endif
         return 1;
 }
 
@@ -840,5 +843,55 @@ void im1024_speed_changed(void *p) {
 
         pgc_speed_changed(&im1024->pgc);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the PGC's (vid_pgc.c), and the IM-1024's own input FIFO,
+ * empty between two commands: the live one is kept, read from its start */
+void pgc_state_wait(pgc_core_t *pgc, int (*more)(pgc_core_t *pgc));
+void pgc_state_lists(pgc_core_t *pgc, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load);
+void pgc_state_loaded_core(pgc_core_t *pgc);
+
+static int im1024_state_more(pgc_core_t *pgc) {
+        im1024_t *im1024 = (im1024_t *)pgc;
+        return im1024->fifo_wrptr != im1024->fifo_rdptr;
+}
+
+static void im1024_state_idle(void *p) { pgc_state_wait(&((im1024_t *)p)->pgc, im1024_state_more); }
+
+static void im1024_state_raw(void *p, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load) {
+        pgc_state_lists(&((im1024_t *)p)->pgc, f, ctx, load);
+}
+
+static void im1024_state_loaded(void *p) {
+        im1024_t *im1024 = (im1024_t *)p;
+        im1024->fifo_rdptr = im1024->fifo_wrptr = 0;
+        pgc_state_loaded_core(&im1024->pgc);
+}
+
+void im1024_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(im1024_t, pgc.mapping), LR_KEEP(im1024_t, pgc.cga_mapping),
+                                         LR_KEEP(im1024_t, pgc.clist), LR_KEEP(im1024_t, pgc.clcur),
+                                         LR_KEEP(im1024_t, pgc.cga_vram), LR_KEEP(im1024_t, pgc.vram),
+                                         LR_KEEP(im1024_t, pgc.pgc_commands), LR_KEEP(im1024_t, pgc.pgc_thread),
+                                         LR_KEEP(im1024_t, pgc.pgc_wake_thread), LR_KEEP(im1024_t, pgc.wake_timer),
+                                         LR_KEEP(im1024_t, pgc.waiting_input_fifo), LR_KEEP(im1024_t, pgc.waiting_output_fifo),
+                                         LR_KEEP(im1024_t, pgc.waiting_error_fifo), LR_KEEP(im1024_t, pgc.timer),
+                                         LR_KEEP(im1024_t, pgc.inputbyte), LR_KEEP(im1024_t, pgc.ss_boundary),
+                                         LR_KEEP(im1024_t, fifo), LR_KEEP(im1024_t, fifo_len),
+                                         LR_KEEP_END};
+        im1024_t *im1024 = (im1024_t *)p;
+        st->p = p;
+        st->size = sizeof(im1024_t);
+        st->keep = keep;
+        st->buf[0] = im1024->pgc.vram;
+        st->buf_len[0] = (size_t)im1024->pgc.maxw * im1024->pgc.maxh;
+        st->buf[1] = im1024->pgc.cga_vram;
+        st->buf_len[1] = 0x4000;
+        st->idle = im1024_state_idle;
+        st->loaded = im1024_state_loaded;
+        st->raw = im1024_state_raw;
+}
+#endif
 
 device_t im1024_device = {"Image Manager 1024", 0, im1024_init, im1024_close, NULL, im1024_speed_changed, NULL, NULL, NULL};

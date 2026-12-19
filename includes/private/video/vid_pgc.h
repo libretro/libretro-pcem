@@ -84,7 +84,11 @@ typedef struct pgc_core_t {
         int drawcursor;
 
         int (*inputbyte)(struct pgc_core_t *pgc, uint8_t *result);
-
+#ifdef __LIBRETRO__
+        /* save states: the drawing thread is between two commands, nothing
+         * of the next one read */
+        volatile int ss_boundary;
+#endif
 } pgc_core_t;
 
 void pgc_init(pgc_core_t *pgc);
@@ -117,6 +121,9 @@ void pgc_dto_raster(pgc_core_t *pgc, double *x, double *y);
 
 /* Read/write to the PGC's FIFOs */
 int pgc_input_byte(pgc_core_t *pgc, uint8_t *val);
+#ifdef __LIBRETRO__
+void pgc_state_byte_taken(pgc_core_t *pgc, uint8_t val);
+#endif
 int pgc_output_byte(pgc_core_t *pgc, uint8_t val);
 int pgc_output_string(pgc_core_t *pgc, const char *val);
 int pgc_error_byte(pgc_core_t *pgc, uint8_t val);

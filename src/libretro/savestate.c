@@ -187,6 +187,10 @@ void sb_pro_mcv_state(void *p, lr_dev_state_t *st);
 extern device_t adlib_mca_device, sb_mcv_device, sb_pro_mcv_device;
 void et4000w32p_state(void *p, lr_dev_state_t *st);
 extern device_t et4000w32p_device;
+void pgc_state(void *p, lr_dev_state_t *st);
+extern device_t pgc_device;
+void im1024_state(void *p, lr_dev_state_t *st);
+extern device_t im1024_device;
 extern PIT pit2;
 /* the PS/2's second PIT (its watchdog), as the first */
 static void pit2_state(lr_dev_state_t *st) {
@@ -356,6 +360,8 @@ static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
                         if (s->load && s->buf && s->ok)
                                 opl_state_load(st->opl_nr[c], &opl);
                 }
+                if (st->raw)
+                        st->raw(st->p, ss_raw_cb, s, s->load && s->buf);
         }
 }
 
@@ -699,6 +705,8 @@ static const struct {
         {&sb_mcv_device, sb_mcv_state},
         {&sb_pro_mcv_device, sb_pro_mcv_state},
         {&et4000w32p_device, et4000w32p_state},
+        {&pgc_device, pgc_state},
+        {&im1024_device, im1024_state},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
         {&sb_1_device, NULL},
