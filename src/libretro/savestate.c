@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 11
+#define LR_STATE_VERSION 12
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -144,6 +144,12 @@ void dma_ps2_state(lr_dev_state_t *st);
 void mca_state(lr_dev_state_t *st);
 void ps2_nvr_state(void *p, lr_dev_state_t *st);
 extern device_t ps2_nvr_device;
+void acc2168_state(lr_dev_state_t *st);
+void acc3221_state(lr_dev_state_t *st);
+void superxt_state(lr_dev_state_t *st);
+void upc_state(void *p, lr_dev_state_t *st);
+void ht216_state(void *p, lr_dev_state_t *st);
+extern device_t f82c710_upc_device, ht216_32_pb410a_device;
 extern PIT pit2;
 /* the PS/2's second PIT (its watchdog), as the first */
 static void pit2_state(lr_dev_state_t *st) {
@@ -375,7 +381,9 @@ enum {
         LR_BOARD_SCAMP,           /*VLSI SCAMP*/
         LR_BOARD_PS1,             /*IBM PS/1*/
         LR_BOARD_PS2M30,          /*IBM PS/2 Model 30-286*/
-        LR_BOARD_PS2MCA           /*IBM PS/2 Model 70 (MCA)*/
+        LR_BOARD_PS2MCA,          /*IBM PS/2 Model 70 (MCA)*/
+        LR_BOARD_PC5086,          /*Amstrad PC5086: C&T C82100 (its 82C710 is a device)*/
+        LR_BOARD_PB410A           /*Packard Bell PB410A: ACC 2168 and ACC 3221*/
 };
 
 static int lr_state_board(void) {
@@ -417,6 +425,10 @@ static int lr_state_board(void) {
         case ROM_T1000:
         case ROM_T1200:
                 return LR_BOARD_T1000;
+        case ROM_PC5086:
+                return LR_BOARD_PC5086;
+        case ROM_PB410A:
+                return LR_BOARD_PB410A;
         case ROM_T3100E:
                 return LR_BOARD_T3100E;
         case ROM_IBMAT:
@@ -607,6 +619,8 @@ static const struct {
         {&gd5426_ps1_device, gd5429_state},
         {&ps1_audio_device, ps1_audio_state},
         {&ps2_nvr_device, ps2_nvr_state},
+        {&f82c710_upc_device, upc_state},
+        {&ht216_32_pb410a_device, ht216_state},
         {&ide_device, NULL},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
@@ -869,7 +883,7 @@ static void ss_chipset(lr_ss_t *s) {
                         t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
                         dells200_state, cs8230_state, sl82c460_state, acc2036_state, wd76c10_state,
                         scamp_state, ps1_state, ps2_state, vl82c480_state, ps2_mca_state, dma_ps2_state,
-                        mca_state, pit2_state};
+                        mca_state, pit2_state, acc2168_state, acc3221_state, superxt_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -1012,7 +1026,7 @@ static void lr_state_part_hook(void (*part)(lr_dev_state_t *), int which) {
 /* before a load: what the live registers set up where the loaded ones may
  * not */
 static void lr_state_board_preload(int board) {
-        if (lr_state_board_superio(board)) {
+        if (lr_state_board_superio(board) || board == LR_BOARD_PB410A) {
                 serial1_remove();
                 serial2_remove();
         }
@@ -1083,6 +1097,9 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_PS2MCA:
                 lr_state_part_hook(ps2_mca_state, 2);
+                break;
+        case LR_BOARD_PB410A:
+                lr_state_part_hook(acc3221_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();
