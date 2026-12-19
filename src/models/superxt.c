@@ -59,3 +59,17 @@ void superxt_init() {
         io_sethandler(0x8208, 0x0001, superxt_read, NULL, NULL, superxt_write, NULL, NULL, NULL);
         io_sethandler(0xc208, 0x0001, superxt_read, NULL, NULL, superxt_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index, the registers and the EMS page registers (which
+ * nothing maps yet) */
+void superxt_state(lr_dev_state_t *st) {
+        st->buf[0] = superxt_regs;
+        st->buf_len[0] = sizeof(superxt_regs);
+        st->buf[1] = &superxt_index;
+        st->buf_len[1] = sizeof(superxt_index);
+        st->buf[2] = superxt_emspage;
+        st->buf_len[2] = sizeof(superxt_emspage);
+}
+#endif

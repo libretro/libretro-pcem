@@ -437,3 +437,42 @@ void upc_mouse_poll(void *priv) {
                 }
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the chip and its mouse port; a load takes the configuration
+ * and mouse ports from where the live chip has them, and maps them, the
+ * serial and parallel ports, the FDC and the IDE channel as the loaded
+ * registers say */
+static void upc_state_preload(void *p) {
+        upc_t *upc = (upc_t *)p;
+        if (upc->configuration_mode)
+                io_removehandler(upc->cri_addr, 0x0002, upc_config_read, NULL, NULL, upc_config_write, NULL, NULL, upc);
+        if (upc->regs[13])
+                upc_mouse_disable(upc);
+        serial1_remove();
+}
+static void upc_state_loaded(void *p) {
+        upc_t *upc = (upc_t *)p;
+        uint8_t cri = upc->cri;
+        if (upc->configuration_mode)
+                io_sethandler(upc->cri_addr, 0x0002, upc_config_read, NULL, NULL, upc_config_write, NULL, NULL, upc);
+        lpt1_remove();
+        upc->cri = 0;
+        upc_update_config(upc);
+        upc->cri = 12;
+        upc_update_config(upc);
+        if (upc->regs[13])
+                upc_mouse_enable(upc);
+        upc->cri = cri;
+}
+void upc_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(upc_t, mouse_write), LR_KEEP(upc_t, mouse_p),
+                                         LR_KEEP(upc_t, mouse_delay_timer), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(upc_t);
+        st->keep = keep;
+        st->preload = upc_state_preload;
+        st->loaded = upc_state_loaded;
+}
+#endif

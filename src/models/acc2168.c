@@ -95,3 +95,13 @@ void acc2168_init() {
         io_sethandler(0x0078, 0x0001, port78_read, NULL, NULL, NULL, NULL, NULL, NULL);
         io_sethandler(0x0092, 0x0001, port92_read, NULL, NULL, port92_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index, the registers and port 92h (the shadow states and
+ * A20 are the memory's) */
+void acc2168_state(lr_dev_state_t *st) {
+        st->buf[0] = &acc2168;
+        st->buf_len[0] = sizeof(acc2168);
+}
+#endif

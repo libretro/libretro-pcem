@@ -894,3 +894,27 @@ void wy700_speed_changed(void *p) {
 }
 
 device_t wy700_device = {"Wyse 700", 0, wy700_init, wy700_close, NULL, wy700_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 128 KB; its window where its last command
+ * put it (high resolution at A0000h, else at B0000h) */
+static void wy700_state_loaded(void *p) {
+        wy700_t *wy700 = (wy700_t *)p;
+        if (wy700->wy700_control & 0x80)
+                mem_mapping_set_addr(&wy700->mapping, 0xa0000, 0x20000);
+        else
+                mem_mapping_set_addr(&wy700->mapping, 0xb0000, wy700->last_03D8 ? 0x0c000 : 0x10000);
+        wy700_recalctimings(wy700);
+}
+void wy700_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(wy700_t, mapping), LR_KEEP(wy700_t, timer), LR_KEEP(wy700_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(wy700_t);
+        st->keep = keep;
+        st->buf[0] = ((wy700_t *)p)->vram;
+        st->buf_len[0] = 0x20000;
+        st->loaded = wy700_state_loaded;
+}
+#endif

@@ -374,3 +374,19 @@ extern device_config_t cga_config[];
 
 device_t compaq_cga_device = {"Compaq CGA", 0,    compaq_cga_init, compaq_cga_close, NULL, compaq_cga_speed_changed,
                               NULL,         NULL, cga_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 16 KB; its timings made again as a change
+ * of speed makes them */
+void compaq_cga_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(compaq_cga_t, cga.mapping), LR_KEEP(compaq_cga_t, cga.timer),
+                                         LR_KEEP(compaq_cga_t, cga.vram), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(compaq_cga_t);
+        st->keep = keep;
+        st->buf[0] = ((compaq_cga_t *)p)->cga.vram;
+        st->buf_len[0] = 0x4000;
+        st->loaded = compaq_cga_speed_changed;
+}
+#endif

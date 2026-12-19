@@ -119,3 +119,14 @@ device_t xtide_device = {"XTIDE", 0, xtide_init, xtide_close, xtide_available, N
 device_t xtide_at_device = {"XTIDE (AT)", DEVICE_AT, xtide_at_init, xtide_close, xtide_at_available, NULL, NULL, NULL, NULL};
 device_t xtide_ps1_device = {"XTIDE (PS/1)", DEVICE_PS1, xtide_ps1_init, xtide_close, xtide_ps1_available,
                              NULL,           NULL,       NULL,           NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the latched high data byte (the drives are the IDE's) */
+void xtide_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(xtide_t, bios_rom), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(xtide_t);
+        st->keep = keep;
+}
+#endif

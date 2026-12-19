@@ -730,3 +730,16 @@ device_t wd1007vse1_device = {"Western Digital WD1007V-SE1 (ESDI)",
                               NULL,
                               NULL,
                               NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller and its drives' positions (the images stay
+ * open as they are) */
+void wd1007vse1_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(esdi_t, callback_timer), LR_KEEP(esdi_t, drives[0].hdd_file),
+                                         LR_KEEP(esdi_t, drives[1].hdd_file), LR_KEEP(esdi_t, bios_rom), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(esdi_t);
+        st->keep = keep;
+}
+#endif

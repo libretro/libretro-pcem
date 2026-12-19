@@ -1182,3 +1182,33 @@ device_t scsi_ibm_device = {"IBM SCSI Adapter with Cache (MCA)",
                             NULL,
                             NULL,
                             NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+void scsi_bus_state(scsi_bus_t *bus, lr_dev_state_t *tail, lr_dev_state_t states[8]);
+/* Save states: the adapter, its SCB and POS registers, then its bus's
+ * devices; a load takes its ports from where the live adapter has them, and
+ * maps them and its BIOS where the loaded POS registers say */
+static void scsi_ibm_state_preload(void *p) {
+        scsi_ibm_t *scsi = (scsi_ibm_t *)p;
+        io_removehandler((((scsi->pos_regs[2] >> 1) & 7) * 8) + 0x3540, 0x0008, scsi_read, scsi_readw, NULL, scsi_write,
+                         scsi_writew, NULL, scsi);
+}
+static void scsi_ibm_state_loaded(void *p) {
+        scsi_ibm_t *scsi = (scsi_ibm_t *)p;
+        scsi_ibm_mca_write(0x102, scsi->pos_regs[2], scsi);
+}
+void scsi_ibm_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(scsi_ibm_t, bios_rom), LR_KEEP(scsi_ibm_t, callback_timer),
+                                         LR_KEEP(scsi_ibm_t, bus.devices), LR_KEEP(scsi_ibm_t, bus.device_data),
+                                         LR_KEEP_END};
+        static lr_dev_state_t devs[8];
+        scsi_ibm_t *scsi = (scsi_ibm_t *)p;
+        st->p = p;
+        st->size = sizeof(scsi_ibm_t);
+        st->keep = keep;
+        st->preload = scsi_ibm_state_preload;
+        st->loaded = scsi_ibm_state_loaded;
+        scsi_bus_state(&scsi->bus, st, devs);
+}
+#endif

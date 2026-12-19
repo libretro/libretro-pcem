@@ -350,3 +350,30 @@ void scsi_bus_reset(scsi_bus_t *bus) {
                         bus->devices[c]->reset(bus->device_data[c]);
         }
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+void scsi_hd_state(void *p, lr_dev_state_t *st);
+void scsi_cd_state(void *p, lr_dev_state_t *st);
+void scsi_zip_state(void *p, lr_dev_state_t *st);
+/* Save states: the states of the bus's devices (a disk, a CD-ROM drive or a
+ * ZIP drive each), chained after tail in states[], one per target */
+void scsi_bus_state(scsi_bus_t *bus, lr_dev_state_t *tail, lr_dev_state_t states[8]) {
+        int c;
+        for (c = 0; c < 8; c++) {
+                memset(&states[c], 0, sizeof(states[c]));
+                if (!bus->devices[c] || !bus->device_data[c])
+                        continue;
+                if (bus->devices[c] == &scsi_hd)
+                        scsi_hd_state(bus->device_data[c], &states[c]);
+                else if (bus->devices[c] == &scsi_cd)
+                        scsi_cd_state(bus->device_data[c], &states[c]);
+                else if (bus->devices[c] == &scsi_zip)
+                        scsi_zip_state(bus->device_data[c], &states[c]);
+                else
+                        continue;
+                tail->next = &states[c];
+                tail = &states[c];
+        }
+}
+#endif

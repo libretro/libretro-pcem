@@ -1705,3 +1705,16 @@ scsi_device_t scsi_cd = {
         scsi_cd_read_complete,
         scsi_cd_write_complete,
 };
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the drive's command, buffers and sense (the disc is the
+ * host's) */
+void scsi_cd_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(scsi_cd_data_t, callback_timer), LR_KEEP(scsi_cd_data_t, bus),
+                                         LR_KEEP(scsi_cd_data_t, atapi_dev), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(scsi_cd_data_t);
+        st->keep = keep;
+}
+#endif

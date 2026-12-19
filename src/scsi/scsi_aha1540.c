@@ -2297,3 +2297,29 @@ device_t scsi_bt545s_device = {"BusLogic BT-545S (SCSI)",
                                NULL,
                                NULL,
                                bt545s_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+void scsi_bus_state(scsi_bus_t *bus, lr_dev_state_t *tail, lr_dev_state_t states[8]);
+/* Save states: the card, its mailboxes, CCB and shadow RAM, then its bus's
+ * devices; a load points the AHA-1542C's BIOS window at the bank the loaded
+ * registers say */
+static void aha154x_state_loaded(void *p) {
+        aha154x_t *scsi = (aha154x_t *)p;
+        if (scsi->type == SCSI_AHA1542C)
+                mem_mapping_set_exec(&scsi->mapping, &scsi->bios_rom.rom[scsi->bios_bank]);
+}
+void aha154x_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(aha154x_t, bios_rom),    LR_KEEP(aha154x_t, mapping),
+                                         LR_KEEP(aha154x_t, fn),          LR_KEEP(aha154x_t, bus.devices),
+                                         LR_KEEP(aha154x_t, bus.device_data), LR_KEEP(aha154x_t, timer),
+                                         LR_KEEP_END};
+        static lr_dev_state_t devs[8];
+        aha154x_t *scsi = (aha154x_t *)p;
+        st->p = p;
+        st->size = sizeof(aha154x_t);
+        st->keep = keep;
+        st->loaded = aha154x_state_loaded;
+        scsi_bus_state(&scsi->bus, st, devs);
+}
+#endif

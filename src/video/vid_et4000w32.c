@@ -1447,3 +1447,51 @@ device_t et4000w32p_device = {"Tseng Labs ET4000/w32p", 0,
                               et4000w32p_available,     et4000w32p_speed_changed,
                               et4000w32p_force_redraw,  et4000w32p_add_status_info,
                               et4000w32p_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, its accelerator and its video memory. The
+ * accelerator's FIFO thread is let finish first, so the FIFO is empty: its
+ * entries and indices stay as they are. A load maps the card's ports, its
+ * memory windows and, on PCI, its BIOS again from its registers. */
+void svga_state_loaded(svga_t *svga);
+static void et4000w32p_state_idle(void *p) {
+        et4000w32p_t *et4000 = (et4000w32p_t *)p;
+        while (!FIFO_EMPTY || et4000->blitter_busy) {
+                wake_fifo_thread(et4000);
+                thread_wait_event(et4000->fifo_not_full_event, 1);
+        }
+}
+static void et4000w32p_state_loaded(void *p) {
+        et4000w32p_t *et4000 = (et4000w32p_t *)p;
+        svga_state_loaded(&et4000->svga);
+        if (PCI && et4000->is_pci) {
+                et4000w32p_pci_write(0, PCI_REG_COMMAND, et4000->pci_regs[PCI_REG_COMMAND], et4000);
+                et4000w32p_pci_write(0, 0x30, et4000->pci_regs[0x30], et4000);
+        } else
+                et4000w32p_io_set(et4000);
+        et4000w32p_recalcmapping(et4000);
+}
+void et4000w32p_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(et4000w32p_t, linear_mapping),
+                                         LR_KEEP(et4000w32p_t, mmu_mapping),
+                                         LR_KEEP(et4000w32p_t, bios_rom),
+                                         LR_KEEP_SVGA(et4000w32p_t, svga),
+                                         LR_KEEP(et4000w32p_t, fifo),
+                                         LR_KEEP(et4000w32p_t, fifo_read_idx),
+                                         LR_KEEP(et4000w32p_t, fifo_write_idx),
+                                         LR_KEEP(et4000w32p_t, fifo_thread),
+                                         LR_KEEP(et4000w32p_t, wake_fifo_thread),
+                                         LR_KEEP(et4000w32p_t, fifo_not_full_event),
+                                         LR_KEEP(et4000w32p_t, blitter_busy),
+                                         LR_KEEP_END};
+        et4000w32p_t *et4000 = (et4000w32p_t *)p;
+        st->p = p;
+        st->size = sizeof(et4000w32p_t);
+        st->keep = keep;
+        st->buf[0] = et4000->svga.vram;
+        st->buf_len[0] = et4000->svga.vram_max;
+        st->idle = et4000w32p_state_idle;
+        st->loaded = et4000w32p_state_loaded;
+}
+#endif

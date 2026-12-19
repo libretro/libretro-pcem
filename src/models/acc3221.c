@@ -106,3 +106,21 @@ void acc3221_init() {
         memset(&acc3221, 0, sizeof(acc3221));
         io_sethandler(0x00f2, 0x0002, acc3221_read, NULL, NULL, acc3221_write, NULL, NULL, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the index and the registers; a load maps the FDC, the serial
+ * and parallel ports and the IDE channel from them, as a write of one of
+ * its registers does */
+static void acc3221_state_loaded(void *p) {
+        int idx = acc3221.reg_idx;
+        acc3221.reg_idx = 0xbc;
+        acc3221_write(0xf3, acc3221.regs[0xbc], NULL);
+        acc3221.reg_idx = idx;
+}
+void acc3221_state(lr_dev_state_t *st) {
+        st->buf[0] = &acc3221;
+        st->buf_len[0] = sizeof(acc3221);
+        st->loaded = acc3221_state_loaded;
+}
+#endif

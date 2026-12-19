@@ -45,7 +45,7 @@
 #include "sound_dbopl.h"
 
 #define LR_STATE_MAGIC 0x31534d4550ULL /* "PEMS1" */
-#define LR_STATE_VERSION 11
+#define LR_STATE_VERSION 12
 
 /* the parts of PCem the state reaches through accessors (their files,
  * under __LIBRETRO__) */
@@ -144,6 +144,49 @@ void dma_ps2_state(lr_dev_state_t *st);
 void mca_state(lr_dev_state_t *st);
 void ps2_nvr_state(void *p, lr_dev_state_t *st);
 extern device_t ps2_nvr_device;
+void acc2168_state(lr_dev_state_t *st);
+void acc3221_state(lr_dev_state_t *st);
+void superxt_state(lr_dev_state_t *st);
+void upc_state(void *p, lr_dev_state_t *st);
+void ht216_state(void *p, lr_dev_state_t *st);
+extern device_t f82c710_upc_device, ht216_32_pb410a_device;
+void xtide_state(void *p, lr_dev_state_t *st);
+extern device_t xtide_device, xtide_at_device, xtide_ps1_device;
+void ne2000_state(void *p, lr_dev_state_t *st);
+extern device_t ne2000_device, rtl8029as_device;
+void pas16_state(void *p, lr_dev_state_t *st);
+extern device_t pas16_device;
+void mfm_at_state(void *p, lr_dev_state_t *st);
+void xebec_state(void *p, lr_dev_state_t *st);
+void wd1007vse1_state(void *p, lr_dev_state_t *st);
+void esdi_mca_state(void *p, lr_dev_state_t *st);
+extern device_t mfm_at_device, mfm_xebec_device, dtc_5150x_device, wd1007vse1_device, hdd_esdi_device;
+void scsi_53c400_state(void *p, lr_dev_state_t *st);
+void aha154x_state(void *p, lr_dev_state_t *st);
+void scsi_ibm_state(void *p, lr_dev_state_t *st);
+extern device_t scsi_lcs6821n_device, scsi_rt1000b_device, scsi_t130b_device, scsi_aha1542c_device, scsi_bt545s_device,
+        scsi_ibm_device;
+void et4000k_state(void *p, lr_dev_state_t *st);
+void et4000_kasan_state(void *p, lr_dev_state_t *st);
+void ibm_gd5428_state(void *p, lr_dev_state_t *st);
+extern device_t et4000k_device, et4000_kasan_device, avga2_device, ibm_gd5428_device, ati28800k_device,
+        ati28800k_spc4620p_device, mystique_device, paradise_pvga1a_oli_go481_device;
+void colorplus_state(void *p, lr_dev_state_t *st);
+void compaq_cga_state(void *p, lr_dev_state_t *st);
+void quadcolor_state(void *p, lr_dev_state_t *st);
+void oti037_state(void *p, lr_dev_state_t *st);
+extern device_t colorplus_device, compaq_cga_device, quadcolor_device, oti037_device;
+void genius_state(void *p, lr_dev_state_t *st);
+void incolor_state(void *p, lr_dev_state_t *st);
+void sigma_state(void *p, lr_dev_state_t *st);
+void wy700_state(void *p, lr_dev_state_t *st);
+void v6355_state(void *p, lr_dev_state_t *st);
+extern device_t genius_device, incolor_device, sigma_device, wy700_device, v6355d_device;
+void sb_mcv_state(void *p, lr_dev_state_t *st);
+void sb_pro_mcv_state(void *p, lr_dev_state_t *st);
+extern device_t adlib_mca_device, sb_mcv_device, sb_pro_mcv_device;
+void et4000w32p_state(void *p, lr_dev_state_t *st);
+extern device_t et4000w32p_device;
 extern PIT pit2;
 /* the PS/2's second PIT (its watchdog), as the first */
 static void pit2_state(lr_dev_state_t *st) {
@@ -299,7 +342,8 @@ static void ss_raw_cb(void *ctx, void *p, size_t n) { ss_raw((lr_ss_t *)ctx, p, 
 static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
         for (; st; st = st->next) {
                 int c;
-                if (st->p)
+                /* a device whose structure is saved elsewhere has hooks only */
+                if (st->p && st->size)
                         ss_struct(s, st->p, st->size, st->keep);
                 for (c = 0; c < 4; c++)
                         if (st->buf[c])
@@ -327,7 +371,8 @@ static void *lr_device_priv(device_t *d) {
 
 /* The Sound Blasters the state holds (the ISA ones; the AWE32's EMU8000 too) */
 static device_t *lr_state_sb_devices[] = {&sb_1_device,      &sb_15_device, &sb_2_device,     &sb_pro_v1_device,
-                                          &sb_pro_v2_device, &sb_16_device, &sb_awe32_device};
+                                          &sb_pro_v2_device, &sb_16_device, &sb_awe32_device, &sb_mcv_device,
+                                          &sb_pro_mcv_device};
 
 static sb_t *lr_state_sb(void) {
         unsigned c;
@@ -375,7 +420,9 @@ enum {
         LR_BOARD_SCAMP,           /*VLSI SCAMP*/
         LR_BOARD_PS1,             /*IBM PS/1*/
         LR_BOARD_PS2M30,          /*IBM PS/2 Model 30-286*/
-        LR_BOARD_PS2MCA           /*IBM PS/2 Model 70 (MCA)*/
+        LR_BOARD_PS2MCA,          /*IBM PS/2 Model 70 (MCA)*/
+        LR_BOARD_PC5086,          /*Amstrad PC5086: C&T C82100 (its 82C710 is a device)*/
+        LR_BOARD_PB410A           /*Packard Bell PB410A: ACC 2168 and ACC 3221*/
 };
 
 static int lr_state_board(void) {
@@ -417,6 +464,10 @@ static int lr_state_board(void) {
         case ROM_T1000:
         case ROM_T1200:
                 return LR_BOARD_T1000;
+        case ROM_PC5086:
+                return LR_BOARD_PC5086;
+        case ROM_PB410A:
+                return LR_BOARD_PB410A;
         case ROM_T3100E:
                 return LR_BOARD_T3100E;
         case ROM_IBMAT:
@@ -607,7 +658,47 @@ static const struct {
         {&gd5426_ps1_device, gd5429_state},
         {&ps1_audio_device, ps1_audio_state},
         {&ps2_nvr_device, ps2_nvr_state},
+        {&f82c710_upc_device, upc_state},
+        {&ht216_32_pb410a_device, ht216_state},
         {&ide_device, NULL},
+        {&xtide_device, xtide_state},
+        {&xtide_at_device, xtide_state},
+        {&xtide_ps1_device, xtide_state},
+        {&ne2000_device, ne2000_state},
+        {&rtl8029as_device, ne2000_state},
+        {&pas16_device, pas16_state},
+        {&mfm_at_device, mfm_at_state},
+        {&mfm_xebec_device, xebec_state},
+        {&dtc_5150x_device, xebec_state},
+        {&wd1007vse1_device, wd1007vse1_state},
+        {&hdd_esdi_device, esdi_mca_state},
+        {&scsi_lcs6821n_device, scsi_53c400_state},
+        {&scsi_rt1000b_device, scsi_53c400_state},
+        {&scsi_t130b_device, scsi_53c400_state},
+        {&scsi_aha1542c_device, aha154x_state},
+        {&scsi_bt545s_device, aha154x_state},
+        {&scsi_ibm_device, scsi_ibm_state},
+        {&et4000k_device, et4000k_state},
+        {&et4000_kasan_device, et4000_kasan_state},
+        {&avga2_device, gd5429_state},
+        {&ibm_gd5428_device, ibm_gd5428_state},
+        {&ati28800k_device, ati28800k_state},
+        {&ati28800k_spc4620p_device, ati28800k_state},
+        {&mystique_device, mystique_state},
+        {&paradise_pvga1a_oli_go481_device, paradise_state},
+        {&colorplus_device, colorplus_state},
+        {&compaq_cga_device, compaq_cga_state},
+        {&quadcolor_device, quadcolor_state},
+        {&oti037_device, oti037_state},
+        {&genius_device, genius_state},
+        {&incolor_device, incolor_state},
+        {&sigma_device, sigma_state},
+        {&wy700_device, wy700_state},
+        {&v6355d_device, v6355_state},
+        {&adlib_mca_device, adlib_state},
+        {&sb_mcv_device, sb_mcv_state},
+        {&sb_pro_mcv_device, sb_pro_mcv_state},
+        {&et4000w32p_device, et4000w32p_state},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
         {&sb_1_device, NULL},
@@ -670,8 +761,7 @@ int lr_state_supported(void) {
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
         /* empty when the .cfg names none */
-        if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
-                return 0;
+        /* every hard disk controller is held now: its device is checked above */
         return 1;
 }
 
@@ -869,7 +959,7 @@ static void ss_chipset(lr_ss_t *s) {
                         t1000_sys_state, tc8521_state, t3100e_state, acer386sx_state, cbm_io_state,
                         dells200_state, cs8230_state, sl82c460_state, acc2036_state, wd76c10_state,
                         scamp_state, ps1_state, ps2_state, vl82c480_state, ps2_mca_state, dma_ps2_state,
-                        mca_state, pit2_state};
+                        mca_state, pit2_state, acc2168_state, acc3221_state, superxt_state};
                 unsigned c;
                 for (c = 0; c < sizeof(parts) / sizeof(parts[0]); c++) {
                         lr_dev_state_t st;
@@ -1012,7 +1102,7 @@ static void lr_state_part_hook(void (*part)(lr_dev_state_t *), int which) {
 /* before a load: what the live registers set up where the loaded ones may
  * not */
 static void lr_state_board_preload(int board) {
-        if (lr_state_board_superio(board)) {
+        if (lr_state_board_superio(board) || board == LR_BOARD_PB410A) {
                 serial1_remove();
                 serial2_remove();
         }
@@ -1083,6 +1173,9 @@ static void lr_state_board_loaded(int board) {
                 break;
         case LR_BOARD_PS2MCA:
                 lr_state_part_hook(ps2_mca_state, 2);
+                break;
+        case LR_BOARD_PB410A:
+                lr_state_part_hook(acc3221_state, 2);
                 break;
         case LR_BOARD_ALI1429:
                 ali1429_state_loaded();

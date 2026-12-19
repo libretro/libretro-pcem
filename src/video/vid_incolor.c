@@ -927,3 +927,24 @@ void incolor_speed_changed(void *p) {
 }
 
 device_t incolor_device = {"Hercules InColor", 0, incolor_init, incolor_close, NULL, incolor_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its four 64 KB planes; its window as its second
+ * control register says */
+static void incolor_state_loaded(void *p) {
+        incolor_t *incolor = (incolor_t *)p;
+        mem_mapping_set_addr(&incolor->mapping, 0xb0000, (incolor->ctrl2 & 2) ? 0x10000 : 0x08000);
+        incolor_recalctimings(incolor);
+}
+void incolor_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(incolor_t, mapping), LR_KEEP(incolor_t, timer), LR_KEEP(incolor_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(incolor_t);
+        st->keep = keep;
+        st->buf[0] = ((incolor_t *)p)->vram;
+        st->buf_len[0] = 0x40000;
+        st->loaded = incolor_state_loaded;
+}
+#endif

@@ -58,6 +58,11 @@ typedef struct ht216_t {
 
 void ht216_remap(ht216_t *ht216);
 
+#ifdef __LIBRETRO__
+/* for save states: whether port 46E8h has the card's ports and memory on */
+static int ht216_state_on = 1;
+#endif
+
 void ht216_out(uint16_t addr, uint8_t val, void *p);
 uint8_t ht216_in(uint16_t addr, void *p);
 
@@ -212,6 +217,9 @@ void ht216_out(uint16_t addr, uint8_t val, void *p) {
                 break;
 
         case 0x46e8:
+#ifdef __LIBRETRO__
+                ht216_state_on = (val & 8) ? 1 : 0;
+#endif
                 io_removehandler(0x03c0, 0x0020, ht216_in, NULL, NULL, ht216_out, NULL, NULL, ht216);
                 mem_mapping_disable(&ht216->svga.mapping);
                 mem_mapping_disable(&ht216->linear_mapping);
@@ -1140,6 +1148,9 @@ void *ht216_init() {
         svga->miscout = 1;
 
         ht216->ht_regs[0xb4] = 0x08; /*32-bit DRAM bus*/
+#ifdef __LIBRETRO__
+        ht216_state_on = 1;
+#endif
 
         return ht216;
 }
@@ -1184,3 +1195,39 @@ device_t ht216_32_pb410a_device = {"Headland HT216-32 (Packard Bell PB410A)",
                                    ht216_speed_changed,
                                    ht216_force_redraw,
                                    ht216_add_status_info};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, its 1 MB and whether port 46E8h has it on; a load
+ * takes the ports from where the live card has them, and maps them, the
+ * window, the banks and the linear aperture as the registers say */
+void svga_state_loaded(svga_t *svga);
+static void ht216_state_preload(void *p) {
+        ht216_t *ht216 = (ht216_t *)p;
+        io_removehandler(0x03c0, 0x0020, ht216_in, NULL, NULL, ht216_out, NULL, NULL, ht216);
+}
+static void ht216_state_loaded(void *p) {
+        ht216_t *ht216 = (ht216_t *)p;
+        svga_state_loaded(&ht216->svga);
+        mem_mapping_disable(&ht216->linear_mapping);
+        if (ht216_state_on) {
+                io_sethandler(0x03c0, 0x0020, ht216_in, NULL, NULL, ht216_out, NULL, NULL, ht216);
+                ht216_remap(ht216);
+        } else
+                mem_mapping_disable(&ht216->svga.mapping);
+}
+void ht216_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(ht216_t, svga), LR_KEEP(ht216_t, linear_mapping),
+                                         LR_KEEP(ht216_t, bios_rom), LR_KEEP_END};
+        ht216_t *ht216 = (ht216_t *)p;
+        st->p = p;
+        st->size = sizeof(ht216_t);
+        st->keep = keep;
+        st->buf[0] = ht216->svga.vram;
+        st->buf_len[0] = (size_t)ht216->vram_mask + 1;
+        st->buf[1] = &ht216_state_on;
+        st->buf_len[1] = sizeof(ht216_state_on);
+        st->preload = ht216_state_preload;
+        st->loaded = ht216_state_loaded;
+}
+#endif

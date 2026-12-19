@@ -648,3 +648,28 @@ void et4000_state(void *p, lr_dev_state_t *st) {
         st->loaded = et4000_state_loaded;
 }
 #endif
+
+#ifdef __LIBRETRO__
+/* the Korean ones: the card and the user font its ports write; a load of
+ * the Kasan takes its font port from where the live card has it, and maps
+ * it where the loaded registers say */
+static void et4000_kasan_state_preload(void *p) {
+        et4000_t *et4000 = (et4000_t *)p;
+        io_removehandler(et4000->kasan_access_addr, 0x0008, et4000_kasan_in, NULL, NULL, et4000_kasan_out, NULL, NULL, et4000);
+}
+static void et4000_kasan_state_loaded(void *p) {
+        et4000_t *et4000 = (et4000_t *)p;
+        et4000_state_loaded(p);
+        io_sethandler(et4000->kasan_access_addr, 0x0008, et4000_kasan_in, NULL, NULL, et4000_kasan_out, NULL, NULL, et4000);
+}
+void et4000k_state(void *p, lr_dev_state_t *st) {
+        et4000_state(p, st);
+        st->buf[1] = fontdatksc5601_user;
+        st->buf_len[1] = sizeof(fontdatksc5601_user);
+}
+void et4000_kasan_state(void *p, lr_dev_state_t *st) {
+        et4000k_state(p, st);
+        st->preload = et4000_kasan_state_preload;
+        st->loaded = et4000_kasan_state_loaded;
+}
+#endif
