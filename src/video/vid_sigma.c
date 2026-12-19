@@ -815,3 +815,19 @@ device_config_t sigma_config[] = {
         {.type = -1}};
 
 device_t sigma_device = {"Sigma Color 400", 0, sigma_init, sigma_close, NULL, sigma_speed_changed, NULL, NULL, sigma_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, its 128 KB and its BIOS RAM */
+static void sigma_state_loaded(void *p) { sigma_recalctimings((sigma_t *)p); }
+void sigma_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(sigma_t, mapping), LR_KEEP(sigma_t, bios_ram), LR_KEEP(sigma_t, bios_rom),
+                                         LR_KEEP(sigma_t, timer),   LR_KEEP(sigma_t, vram),     LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(sigma_t);
+        st->keep = keep;
+        st->buf[0] = ((sigma_t *)p)->vram;
+        st->buf_len[0] = 0x8000 * 4;
+        st->loaded = sigma_state_loaded;
+}
+#endif

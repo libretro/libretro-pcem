@@ -216,3 +216,25 @@ void oti037_add_status_info(char *s, int max_len, void *p) {
 device_t oti037_device = {
         "Oak OTI-037",         0, oti037_init, oti037_close, oti037_available, oti037_speed_changed, oti037_force_redraw,
         oti037_add_status_info};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 256 KB; its window off as register 0Dh says */
+void svga_state_loaded(svga_t *svga);
+static void oti037_state_loaded(void *p) {
+        oti037_t *oti037 = (oti037_t *)p;
+        svga_state_loaded(&oti037->svga);
+        if (oti037->regs[0xd] & 0x80)
+                mem_mapping_disable(&oti037->svga.mapping);
+}
+void oti037_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP_SVGA(oti037_t, svga), LR_KEEP(oti037_t, bios_rom), LR_KEEP_END};
+        oti037_t *oti037 = (oti037_t *)p;
+        st->p = p;
+        st->size = sizeof(oti037_t);
+        st->keep = keep;
+        st->buf[0] = oti037->svga.vram;
+        st->buf_len[0] = oti037->svga.vram_max;
+        st->loaded = oti037_state_loaded;
+}
+#endif

@@ -561,3 +561,27 @@ void genius_speed_changed(void *p) {
 }
 
 device_t genius_device = {"Genius VHR", 0, genius_init, genius_close, genius_available, genius_speed_changed, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 160 KB; its window where its control
+ * register puts it */
+static void genius_state_loaded(void *p) {
+        genius_t *genius = (genius_t *)p;
+        if (genius->genius_control & 1)
+                mem_mapping_set_addr(&genius->mapping, 0xa0000, 0x28000);
+        else
+                mem_mapping_set_addr(&genius->mapping, 0xb0000, 0x10000);
+        genius_recalctimings(genius);
+}
+void genius_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(genius_t, mapping), LR_KEEP(genius_t, timer), LR_KEEP(genius_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(genius_t);
+        st->keep = keep;
+        st->buf[0] = ((genius_t *)p)->vram;
+        st->buf_len[0] = 0x28000;
+        st->loaded = genius_state_loaded;
+}
+#endif

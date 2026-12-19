@@ -2233,3 +2233,26 @@ void gd5429_state(void *p, lr_dev_state_t *st) {
         st->loaded = gd5429_state_loaded;
 }
 #endif
+
+#ifdef __LIBRETRO__
+/* the IBM MCA one: as the others, and a load takes its ports from where the
+ * live card has them, and maps them and its BIOS where the loaded POS
+ * registers say */
+static void ibm_gd5428_state_preload(void *p) {
+        gd5429_t *gd5429 = (gd5429_t *)p;
+        io_removehandler(0x03a0, 0x0023, gd5429_in, NULL, NULL, gd5429_out, NULL, NULL, gd5429);
+        io_removehandler(0x03c3, 0x0001, gd5429_in, NULL, NULL, gd5429_out, NULL, NULL, gd5429);
+        io_removehandler(0x03c4, 0x001c, gd5429_in, NULL, NULL, gd5429_out, NULL, NULL, gd5429);
+}
+static void ibm_gd5428_state_loaded(void *p) {
+        gd5429_t *gd5429 = (gd5429_t *)p;
+        svga_state_loaded(&gd5429->svga);
+        gd5429_recalc_banking(gd5429);
+        ibm_gd5428_mca_write(0x102, gd5429->pos_regs[2], gd5429);
+}
+void ibm_gd5428_state(void *p, lr_dev_state_t *st) {
+        gd5429_state(p, st);
+        st->preload = ibm_gd5428_state_preload;
+        st->loaded = ibm_gd5428_state_loaded;
+}
+#endif

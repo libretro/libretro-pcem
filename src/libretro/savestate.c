@@ -166,6 +166,27 @@ void aha154x_state(void *p, lr_dev_state_t *st);
 void scsi_ibm_state(void *p, lr_dev_state_t *st);
 extern device_t scsi_lcs6821n_device, scsi_rt1000b_device, scsi_t130b_device, scsi_aha1542c_device, scsi_bt545s_device,
         scsi_ibm_device;
+void et4000k_state(void *p, lr_dev_state_t *st);
+void et4000_kasan_state(void *p, lr_dev_state_t *st);
+void ibm_gd5428_state(void *p, lr_dev_state_t *st);
+extern device_t et4000k_device, et4000_kasan_device, avga2_device, ibm_gd5428_device, ati28800k_device,
+        ati28800k_spc4620p_device, mystique_device, paradise_pvga1a_oli_go481_device;
+void colorplus_state(void *p, lr_dev_state_t *st);
+void compaq_cga_state(void *p, lr_dev_state_t *st);
+void quadcolor_state(void *p, lr_dev_state_t *st);
+void oti037_state(void *p, lr_dev_state_t *st);
+extern device_t colorplus_device, compaq_cga_device, quadcolor_device, oti037_device;
+void genius_state(void *p, lr_dev_state_t *st);
+void incolor_state(void *p, lr_dev_state_t *st);
+void sigma_state(void *p, lr_dev_state_t *st);
+void wy700_state(void *p, lr_dev_state_t *st);
+void v6355_state(void *p, lr_dev_state_t *st);
+extern device_t genius_device, incolor_device, sigma_device, wy700_device, v6355d_device;
+void sb_mcv_state(void *p, lr_dev_state_t *st);
+void sb_pro_mcv_state(void *p, lr_dev_state_t *st);
+extern device_t adlib_mca_device, sb_mcv_device, sb_pro_mcv_device;
+void et4000w32p_state(void *p, lr_dev_state_t *st);
+extern device_t et4000w32p_device;
 extern PIT pit2;
 /* the PS/2's second PIT (its watchdog), as the first */
 static void pit2_state(lr_dev_state_t *st) {
@@ -321,7 +342,8 @@ static void ss_raw_cb(void *ctx, void *p, size_t n) { ss_raw((lr_ss_t *)ctx, p, 
 static void ss_dev(lr_ss_t *s, lr_dev_state_t *st) {
         for (; st; st = st->next) {
                 int c;
-                if (st->p)
+                /* a device whose structure is saved elsewhere has hooks only */
+                if (st->p && st->size)
                         ss_struct(s, st->p, st->size, st->keep);
                 for (c = 0; c < 4; c++)
                         if (st->buf[c])
@@ -349,7 +371,8 @@ static void *lr_device_priv(device_t *d) {
 
 /* The Sound Blasters the state holds (the ISA ones; the AWE32's EMU8000 too) */
 static device_t *lr_state_sb_devices[] = {&sb_1_device,      &sb_15_device, &sb_2_device,     &sb_pro_v1_device,
-                                          &sb_pro_v2_device, &sb_16_device, &sb_awe32_device};
+                                          &sb_pro_v2_device, &sb_16_device, &sb_awe32_device, &sb_mcv_device,
+                                          &sb_pro_mcv_device};
 
 static sb_t *lr_state_sb(void) {
         unsigned c;
@@ -655,6 +678,27 @@ static const struct {
         {&scsi_aha1542c_device, aha154x_state},
         {&scsi_bt545s_device, aha154x_state},
         {&scsi_ibm_device, scsi_ibm_state},
+        {&et4000k_device, et4000k_state},
+        {&et4000_kasan_device, et4000_kasan_state},
+        {&avga2_device, gd5429_state},
+        {&ibm_gd5428_device, ibm_gd5428_state},
+        {&ati28800k_device, ati28800k_state},
+        {&ati28800k_spc4620p_device, ati28800k_state},
+        {&mystique_device, mystique_state},
+        {&paradise_pvga1a_oli_go481_device, paradise_state},
+        {&colorplus_device, colorplus_state},
+        {&compaq_cga_device, compaq_cga_state},
+        {&quadcolor_device, quadcolor_state},
+        {&oti037_device, oti037_state},
+        {&genius_device, genius_state},
+        {&incolor_device, incolor_state},
+        {&sigma_device, sigma_state},
+        {&wy700_device, wy700_state},
+        {&v6355d_device, v6355_state},
+        {&adlib_mca_device, adlib_state},
+        {&sb_mcv_device, sb_mcv_state},
+        {&sb_pro_mcv_device, sb_pro_mcv_state},
+        {&et4000w32p_device, et4000w32p_state},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
         {&sb_1_device, NULL},

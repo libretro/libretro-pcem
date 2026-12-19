@@ -345,3 +345,19 @@ device_config_t colorplus_config[] = {
 
 device_t colorplus_device = {"Colorplus", 0,    colorplus_init,  colorplus_close, NULL, colorplus_speed_changed,
                              NULL,        NULL, colorplus_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card and its 32 KB */
+static void colorplus_state_loaded(void *p) { colorplus_recalctimings((colorplus_t *)p); }
+void colorplus_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(colorplus_t, cga.mapping), LR_KEEP(colorplus_t, cga.timer),
+                                         LR_KEEP(colorplus_t, cga.vram), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(colorplus_t);
+        st->keep = keep;
+        st->buf[0] = ((colorplus_t *)p)->cga.vram;
+        st->buf_len[0] = 0x8000;
+        st->loaded = colorplus_state_loaded;
+}
+#endif

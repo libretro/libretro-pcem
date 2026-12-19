@@ -501,3 +501,29 @@ device_config_t quadcolor_config[] = {
         {.type = -1}};
 
 device_t quadcolor_device = {"Quadram Quadcolor I / I+II", 0, quadcolor_standalone_init, quadcolor_close, NULL, quadcolor_speed_changed, NULL, NULL, quadcolor_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, its 32 KB and its Quadcolor II's 64 KB; a
+ * composite one's colours made again from its mode */
+static void quadcolor_state_loaded(void *p) {
+        quadcolor_t *quadcolor = (quadcolor_t *)p;
+        if (quadcolor->composite)
+                update_cga16_color(quadcolor->cgamode);
+        quadcolor_recalctimings(quadcolor);
+}
+void quadcolor_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(quadcolor_t, mapping), LR_KEEP(quadcolor_t, mapping_2),
+                                         LR_KEEP(quadcolor_t, timer),   LR_KEEP(quadcolor_t, vram),
+                                         LR_KEEP(quadcolor_t, vram_2),  LR_KEEP_END};
+        quadcolor_t *quadcolor = (quadcolor_t *)p;
+        st->p = p;
+        st->size = sizeof(quadcolor_t);
+        st->keep = keep;
+        st->buf[0] = quadcolor->vram;
+        st->buf_len[0] = 0x8000;
+        st->buf[1] = quadcolor->vram_2;
+        st->buf_len[1] = 0x10000;
+        st->loaded = quadcolor_state_loaded;
+}
+#endif

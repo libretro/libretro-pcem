@@ -768,3 +768,19 @@ device_config_t v6355_config[] = {
         {.type = -1}};
 
 device_t v6355d_device = {"Yamaha V6355D", 0, v6355_standalone_init, v6355_close, NULL, v6355_speed_changed, NULL, NULL, v6355_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the chip and its 16 KB */
+static void v6355_state_loaded(void *p) { v6355_recalctimings((v6355_t *)p); }
+void v6355_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(v6355_t, mapping), LR_KEEP(v6355_t, timer), LR_KEEP(v6355_t, vram),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(v6355_t);
+        st->keep = keep;
+        st->buf[0] = ((v6355_t *)p)->vram;
+        st->buf_len[0] = 0x4000;
+        st->loaded = v6355_state_loaded;
+}
+#endif

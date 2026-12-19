@@ -1350,3 +1350,36 @@ device_t sb_16_device = {"Sound Blaster 16", 0,    sb_16_init,         sb_close,
                          sb_speed_changed,   NULL, sb_add_status_info, sb_16_config};
 device_t sb_awe32_device = {"Sound Blaster AWE32", 0,    sb_awe32_init,      sb_awe32_close, sb_awe32_available,
                             sb_speed_changed,      NULL, sb_add_status_info, sb_awe32_config};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states of the MCA ones (the card itself is in the state's Sound
+ * Blaster section): a load takes the ports from where the live card has
+ * them, and maps them where the loaded POS registers say */
+static void sb_mcv_state_preload(void *p) {
+        sb_t *sb = (sb_t *)p;
+        sb_mcv_write(0x102, sb->pos_regs[2] & ~1, sb);
+}
+static void sb_mcv_state_loaded(void *p) {
+        sb_t *sb = (sb_t *)p;
+        sb_mcv_write(0x102, sb->pos_regs[2], sb);
+}
+void sb_mcv_state(void *p, lr_dev_state_t *st) {
+        st->p = p;
+        st->preload = sb_mcv_state_preload;
+        st->loaded = sb_mcv_state_loaded;
+}
+static void sb_pro_mcv_state_preload(void *p) {
+        sb_t *sb = (sb_t *)p;
+        sb_pro_mcv_write(0x102, sb->pos_regs[2] & ~1, sb);
+}
+static void sb_pro_mcv_state_loaded(void *p) {
+        sb_t *sb = (sb_t *)p;
+        sb_pro_mcv_write(0x102, sb->pos_regs[2], sb);
+}
+void sb_pro_mcv_state(void *p, lr_dev_state_t *st) {
+        st->p = p;
+        st->preload = sb_pro_mcv_state_preload;
+        st->loaded = sb_pro_mcv_state_loaded;
+}
+#endif
