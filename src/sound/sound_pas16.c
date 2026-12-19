@@ -713,3 +713,49 @@ void pas16_close(void *p) {
 }
 
 device_t pas16_device = {"Pro Audio Spectrum 16", DEVICE_NOT_WORKING, pas16_init, pas16_close, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the card, its DSP and its OPL3 (chip 0, from its registers);
+ * a load takes the card's ports and the DSP's from where the live card has
+ * them, and maps them where the loaded registers say */
+static const uint16_t pas16_state_ports[] = {0x0388, 0x0788, 0x0b88, 0x0f88, 0x1388, 0x1788, 0x2788, 0x7f88, 0x8388,
+                                             0xbf88, 0xe388, 0xe788, 0xeb88, 0xef88, 0xf388, 0xf788, 0xfb88, 0xff88};
+static void pas16_state_ports_set(pas16_t *pas16, int on) {
+        unsigned c;
+        if (!pas16->base)
+                return;
+        for (c = 0; c < sizeof(pas16_state_ports) / sizeof(pas16_state_ports[0]); c++) {
+                uint16_t port = (pas16->base - 0x388) + pas16_state_ports[c];
+                if (on)
+                        io_sethandler(port, 0x0004, pas16_in, NULL, NULL, pas16_out, NULL, NULL, pas16);
+                else
+                        io_removehandler(port, 0x0004, pas16_in, NULL, NULL, pas16_out, NULL, NULL, pas16);
+        }
+}
+static void pas16_state_preload(void *p) {
+        pas16_t *pas16 = (pas16_t *)p;
+        pas16_state_ports_set(pas16, 0);
+        sb_dsp_setaddr(&pas16->dsp, 0);
+}
+static void pas16_state_loaded(void *p) {
+        pas16_t *pas16 = (pas16_t *)p;
+        uint16_t dsp_addr = pas16->dsp.sb_addr;
+        pas16_state_ports_set(pas16, 1);
+        pas16->dsp.sb_addr = 0;
+        sb_dsp_setaddr(&pas16->dsp, dsp_addr);
+}
+void pas16_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(pas16_t, pit.timer),         LR_KEEP(pas16_t, opl.timers),
+                                         LR_KEEP(pas16_t, dsp.parent),        LR_KEEP(pas16_t, dsp.output_timer),
+                                         LR_KEEP(pas16_t, dsp.input_timer),   LR_KEEP(pas16_t, dsp.wb_timer),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(pas16_t);
+        st->keep = keep;
+        st->opl_n = 1;
+        st->opl_nr[0] = 0;
+        st->preload = pas16_state_preload;
+        st->loaded = pas16_state_loaded;
+}
+#endif

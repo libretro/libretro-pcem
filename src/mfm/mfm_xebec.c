@@ -801,3 +801,17 @@ static void *dtc_5150x_init() {
 static int dtc_5150x_available() { return rom_present("dtc_cxd21a.bin"); }
 
 device_t dtc_5150x_device = {"DTC 5150X", 0, dtc_5150x_init, xebec_close, dtc_5150x_available, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller, its buffers and its drives' positions (the
+ * images stay open as they are) */
+void xebec_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(xebec_t, bios_rom), LR_KEEP(xebec_t, callback_timer),
+                                         LR_KEEP(xebec_t, drives[0].hdd_file), LR_KEEP(xebec_t, drives[1].hdd_file),
+                                         LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(xebec_t);
+        st->keep = keep;
+}
+#endif

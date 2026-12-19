@@ -786,3 +786,16 @@ scsi_device_t scsi_hd = {
         scsi_hd_read_complete,
         scsi_hd_write_complete,
 };
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the disk's command, buffers and sense (its image stays open
+ * as it is) */
+void scsi_hd_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(scsi_hd_data, hdd), LR_KEEP(scsi_hd_data, callback_timer),
+                                         LR_KEEP(scsi_hd_data, bus), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(scsi_hd_data);
+        st->keep = keep;
+}
+#endif

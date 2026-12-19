@@ -150,6 +150,22 @@ void superxt_state(lr_dev_state_t *st);
 void upc_state(void *p, lr_dev_state_t *st);
 void ht216_state(void *p, lr_dev_state_t *st);
 extern device_t f82c710_upc_device, ht216_32_pb410a_device;
+void xtide_state(void *p, lr_dev_state_t *st);
+extern device_t xtide_device, xtide_at_device, xtide_ps1_device;
+void ne2000_state(void *p, lr_dev_state_t *st);
+extern device_t ne2000_device, rtl8029as_device;
+void pas16_state(void *p, lr_dev_state_t *st);
+extern device_t pas16_device;
+void mfm_at_state(void *p, lr_dev_state_t *st);
+void xebec_state(void *p, lr_dev_state_t *st);
+void wd1007vse1_state(void *p, lr_dev_state_t *st);
+void esdi_mca_state(void *p, lr_dev_state_t *st);
+extern device_t mfm_at_device, mfm_xebec_device, dtc_5150x_device, wd1007vse1_device, hdd_esdi_device;
+void scsi_53c400_state(void *p, lr_dev_state_t *st);
+void aha154x_state(void *p, lr_dev_state_t *st);
+void scsi_ibm_state(void *p, lr_dev_state_t *st);
+extern device_t scsi_lcs6821n_device, scsi_rt1000b_device, scsi_t130b_device, scsi_aha1542c_device, scsi_bt545s_device,
+        scsi_ibm_device;
 extern PIT pit2;
 /* the PS/2's second PIT (its watchdog), as the first */
 static void pit2_state(lr_dev_state_t *st) {
@@ -622,6 +638,23 @@ static const struct {
         {&f82c710_upc_device, upc_state},
         {&ht216_32_pb410a_device, ht216_state},
         {&ide_device, NULL},
+        {&xtide_device, xtide_state},
+        {&xtide_at_device, xtide_state},
+        {&xtide_ps1_device, xtide_state},
+        {&ne2000_device, ne2000_state},
+        {&rtl8029as_device, ne2000_state},
+        {&pas16_device, pas16_state},
+        {&mfm_at_device, mfm_at_state},
+        {&mfm_xebec_device, xebec_state},
+        {&dtc_5150x_device, xebec_state},
+        {&wd1007vse1_device, wd1007vse1_state},
+        {&hdd_esdi_device, esdi_mca_state},
+        {&scsi_lcs6821n_device, scsi_53c400_state},
+        {&scsi_rt1000b_device, scsi_53c400_state},
+        {&scsi_t130b_device, scsi_53c400_state},
+        {&scsi_aha1542c_device, aha154x_state},
+        {&scsi_bt545s_device, aha154x_state},
+        {&scsi_ibm_device, scsi_ibm_state},
         {&gameport_device, NULL},
         {&gameport_201_device, NULL},
         {&sb_1_device, NULL},
@@ -684,8 +717,7 @@ int lr_state_supported(void) {
         if (lr_state_mouse(&mp, &mk) == (size_t)-1)
                 return 0;
         /* empty when the .cfg names none */
-        if (hdd_controller_name[0] && strcmp(hdd_controller_name, "none") && strcmp(hdd_controller_name, "ide"))
-                return 0;
+        /* every hard disk controller is held now: its device is checked above */
         return 1;
 }
 

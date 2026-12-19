@@ -1109,3 +1109,16 @@ scsi_device_t scsi_zip = {
         scsi_zip_read_complete,
         scsi_zip_write_complete,
 };
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the drive's command, buffers and sense (its disk's image
+ * stays open as it is) */
+void scsi_zip_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(scsi_zip_data, hdd), LR_KEEP(scsi_zip_data, callback_timer),
+                                         LR_KEEP(scsi_zip_data, bus), LR_KEEP(scsi_zip_data, atapi_dev), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(scsi_zip_data);
+        st->keep = keep;
+}
+#endif

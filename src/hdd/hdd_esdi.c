@@ -882,3 +882,27 @@ static int esdi_available() { return rom_present("90x8969.bin") && rom_present("
 
 device_t hdd_esdi_device = {
         "IBM ESDI Fixed Disk Adapter (MCA)", DEVICE_MCA, esdi_init, esdi_close, esdi_available, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller, its buffers and POS registers; a load takes
+ * its ports from where the live card has them, and maps them and its BIOS
+ * where the loaded POS registers say */
+static void esdi_mca_state_preload(void *p) {
+        esdi_t *esdi = (esdi_t *)p;
+        io_removehandler(0x3510, 0x0008, esdi_read, esdi_readw, NULL, esdi_write, esdi_writew, NULL, esdi);
+}
+static void esdi_mca_state_loaded(void *p) {
+        esdi_t *esdi = (esdi_t *)p;
+        esdi_mca_write(0x102, esdi->pos_regs[2], esdi);
+}
+void esdi_mca_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(esdi_t, bios_rom), LR_KEEP(esdi_t, callback_timer),
+                                         LR_KEEP(esdi_t, hdd_file), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(esdi_t);
+        st->keep = keep;
+        st->preload = esdi_mca_state_preload;
+        st->loaded = esdi_mca_state_loaded;
+}
+#endif

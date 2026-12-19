@@ -531,3 +531,16 @@ void mfm_close(void *p) {
 }
 
 device_t mfm_at_device = {"IBM PC AT Fixed Disk Adapter", DEVICE_AT, mfm_init, mfm_close, NULL, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the controller and its drives' positions (the images stay
+ * open as they are) */
+void mfm_at_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(mfm_t, callback_timer), LR_KEEP(mfm_t, drives[0].hdd_file),
+                                         LR_KEEP(mfm_t, drives[1].hdd_file), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(mfm_t);
+        st->keep = keep;
+}
+#endif

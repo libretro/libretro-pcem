@@ -737,3 +737,22 @@ device_t scsi_rt1000b_device = {
 
 device_t scsi_t130b_device = {
         "Trantor T130B (SCSI)", 0, scsi_t130b_init, scsi_53c400_close, scsi_t130b_available, NULL, NULL, NULL, NULL};
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+void scsi_bus_state(scsi_bus_t *bus, lr_dev_state_t *tail, lr_dev_state_t states[8]);
+/* Save states: the card, its NCR 5380 and its buffers, then its bus's
+ * devices */
+void scsi_53c400_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(lcs6821n_t, bios_rom),        LR_KEEP(lcs6821n_t, mapping),
+                                         LR_KEEP(lcs6821n_t, ncr.dma_changed), LR_KEEP(lcs6821n_t, ncr.p),
+                                         LR_KEEP(lcs6821n_t, ncr.bus.devices), LR_KEEP(lcs6821n_t, ncr.bus.device_data),
+                                         LR_KEEP(lcs6821n_t, dma_timer),       LR_KEEP_END};
+        static lr_dev_state_t devs[8];
+        lcs6821n_t *scsi = (lcs6821n_t *)p;
+        st->p = p;
+        st->size = sizeof(lcs6821n_t);
+        st->keep = keep;
+        scsi_bus_state(&scsi->ncr.bus, st, devs);
+}
+#endif

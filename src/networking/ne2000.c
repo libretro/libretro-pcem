@@ -1912,3 +1912,30 @@ void slirp_tic() {
 
         slirp_pollfds_poll(slirp_instance, ret < 0, pcem_get_revents, NULL);
 }
+
+#ifdef __LIBRETRO__
+#include "libretro_state.h"
+/* Save states: the NIC's registers, its packet memory and the PCI card's
+ * registers (the host side, SLiRP's connections, is not in it: the guest
+ * sees them dropped, as after a cable pulled); a load of the PCI card takes
+ * its ports from where the live card has them and maps them as the loaded
+ * registers say */
+static void ne2000_state_preload(void *p) {
+        ne2000_t *ne2000 = (ne2000_t *)p;
+        if (ne2000->is_pci && (ne2000->pci_command & PCI_COMMAND_IO))
+                ne2000_pci_remove(ne2000);
+}
+static void ne2000_state_loaded(void *p) {
+        ne2000_t *ne2000 = (ne2000_t *)p;
+        if (ne2000->is_pci && (ne2000->pci_command & PCI_COMMAND_IO))
+                ne2000_pci_add(ne2000);
+}
+void ne2000_state(void *p, lr_dev_state_t *st) {
+        static const lr_keep_t keep[] = {LR_KEEP(ne2000_t, card), LR_KEEP_END};
+        st->p = p;
+        st->size = sizeof(ne2000_t);
+        st->keep = keep;
+        st->preload = ne2000_state_preload;
+        st->loaded = ne2000_state_loaded;
+}
+#endif
