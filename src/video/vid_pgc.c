@@ -1214,7 +1214,7 @@ int pgc_input_byte(pgc_core_t *pgc, uint8_t *result) {
         *result = pgc->mapram[pgc->mapram[0x301]];
         ++pgc->mapram[0x301];
 #ifdef __LIBRETRO__
-        pgc_state_byte_taken(pgc, *result);
+        pgc_state_byte_taken(pgc, *result, 0);
 #endif
         return 1;
 }
@@ -1739,6 +1739,7 @@ void pgc_core_thread(void *p) {
         PGCLOG(("pgc_core_thread begins"));
         while (1) {
 #ifdef __LIBRETRO__
+                pgc->ss_taken_ring = pgc->ss_taken_fifo = 0;
                 pgc->ss_boundary = 1;
 #endif
                 if (!pgc_parse_command(pgc, &cmd)) {
@@ -2163,30 +2164,57 @@ void pgc_speed_changed(void *p) {
 #ifdef __LIBRETRO__
 #include "libretro_state.h"
 /* Save states. The drawing thread runs a command at a time from the input
- * FIFO; a state is taken between two commands, with the FIFO empty and no
- * command list running, where the thread holds nothing of its own: the
- * card's structure, its memories and its command lists are all of it. */
+ * FIFO, and holds nothing of its own between two commands: the card's
+ * structure, its memories and its command lists are all of it. A command
+ * whose bytes have not all come yet has the thread waiting for them, having
+ * done nothing yet but read them: a state then holds how many it took, and a
+ * load puts them back in front of the input, for the thread to read the
+ * command again from its start. */
 
-/* the thread took a byte of the input: a command has begun, unless in ASCII
- * mode it was only a separator */
-void pgc_state_byte_taken(pgc_core_t *pgc, uint8_t val) {
+/* the thread took a byte of the input, from the ring or a subclass's FIFO:
+ * a command has begun, unless in ASCII mode it was only a separator */
+void pgc_state_byte_taken(pgc_core_t *pgc, uint8_t val, int fifo) {
+        if (fifo)
+                pgc->ss_taken_fifo++;
+        else
+                pgc->ss_taken_ring++;
         if (!pgc->ascii_mode || (val != ' ' && val != '\t' && val != '\r' && val != '\n' && val != ',' && val != ';'))
                 pgc->ss_boundary = 0;
 }
 
-/* wait (at most 2 s) for the thread to finish what the input holds; more()
- * tells of input of a subclass's own (the IM-1024's FIFO) */
+/* wait (at most 2 s) for the thread to use up the input and wait for more,
+ * between two commands or within one; more() tells of input of a subclass's
+ * own (the IM-1024's FIFO) */
 void pgc_state_wait(pgc_core_t *pgc, int (*more)(pgc_core_t *pgc)) {
         int n;
         for (n = 0; n < 2000; n++) {
                 __sync_synchronize();
-                if (pgc->ss_boundary && pgc->mapram[0x300] == pgc->mapram[0x301] && !pgc->clcur && !(more && more(pgc)))
+                if (pgc->mapram[0x300] == pgc->mapram[0x301] && !pgc->clcur && !(more && more(pgc)) &&
+                    (pgc->ss_boundary || (pgc->waiting_input_fifo && pgc->ss_taken_ring < 256)))
                         return;
                 /* the wake timer does not run while the state is taken */
                 thread_set_event(pgc->pgc_wake_thread);
                 thread_sleep(1);
         }
         pclog("PGC: the drawing thread did not come to rest, state taken anyway\n");
+}
+
+/* before a load: a thread within a command is sent back to the start of
+ * one, through the PGC's reset (a byte in the ring to wake it from its wait) */
+void pgc_state_preload_core(pgc_core_t *pgc) {
+        int n;
+        if (pgc->ss_boundary)
+                return;
+        pgc->mapram[0x3FF] = 1;
+        pgc->mapram[0x300]++;
+        for (n = 0; n < 1000; n++) {
+                __sync_synchronize();
+                if (pgc->ss_boundary && !pgc->mapram[0x3FF])
+                        return;
+                thread_set_event(pgc->pgc_wake_thread);
+                thread_sleep(1);
+        }
+        pclog("PGC: the drawing thread did not come back for the load\n");
 }
 
 /* the command lists, each as its length and bytes */
@@ -2223,6 +2251,11 @@ void pgc_state_lists(pgc_core_t *pgc, void (*f)(void *ctx, void *v, size_t n), v
 }
 
 void pgc_state_loaded_core(pgc_core_t *pgc) {
+        /* the bytes of a command begun, back in front of the ring */
+        if (pgc->ss_taken_ring > 0 && pgc->ss_taken_ring < 256)
+                pgc->mapram[0x301] -= (uint8_t)pgc->ss_taken_ring;
+        pgc->ss_taken_ring = pgc->ss_taken_fifo = 0;
+        thread_set_event(pgc->pgc_wake_thread);
         if (pgc->cga_selected)
                 mem_mapping_enable(&pgc->cga_mapping);
         else
@@ -2235,6 +2268,8 @@ static void pgc_state_idle(void *p) { pgc_state_wait((pgc_core_t *)p, NULL); }
 static void pgc_state_raw(void *p, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load) {
         pgc_state_lists((pgc_core_t *)p, f, ctx, load);
 }
+
+static void pgc_state_preload(void *p) { pgc_state_preload_core((pgc_core_t *)p); }
 
 static void pgc_state_loaded(void *p) { pgc_state_loaded_core((pgc_core_t *)p); }
 
@@ -2257,6 +2292,7 @@ void pgc_state(void *p, lr_dev_state_t *st) {
         st->buf[1] = pgc->cga_vram;
         st->buf_len[1] = 0x4000;
         st->idle = pgc_state_idle;
+        st->preload = pgc_state_preload;
         st->loaded = pgc_state_loaded;
         st->raw = pgc_state_raw;
 }

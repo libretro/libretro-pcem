@@ -115,12 +115,15 @@ int im1024_input_byte(pgc_core_t *pgc, uint8_t *result) {
         if (im1024->fifo_wrptr == im1024->fifo_rdptr) {
                 *result = pgc->mapram[pgc->mapram[0x301]];
                 ++pgc->mapram[0x301];
+#ifdef __LIBRETRO__
+                pgc_state_byte_taken(pgc, *result, 0);
+#endif
         } else {
                 *result = fifo_read(im1024);
-        }
 #ifdef __LIBRETRO__
-        pgc_state_byte_taken(pgc, *result);
+                pgc_state_byte_taken(pgc, *result, 1);
 #endif
+        }
         return 1;
 }
 
@@ -846,10 +849,12 @@ void im1024_speed_changed(void *p) {
 
 #ifdef __LIBRETRO__
 #include "libretro_state.h"
-/* Save states: the PGC's (vid_pgc.c), and the IM-1024's own input FIFO,
- * empty between two commands: the live one is kept, read from its start */
+/* Save states: the PGC's (vid_pgc.c), and of the IM-1024's own input FIFO,
+ * empty when a state is taken, the bytes of a command begun from it: a load
+ * puts them in the live FIFO, to be read again */
 void pgc_state_wait(pgc_core_t *pgc, int (*more)(pgc_core_t *pgc));
 void pgc_state_lists(pgc_core_t *pgc, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load);
+void pgc_state_preload_core(pgc_core_t *pgc);
 void pgc_state_loaded_core(pgc_core_t *pgc);
 
 static int im1024_state_more(pgc_core_t *pgc) {
@@ -860,14 +865,28 @@ static int im1024_state_more(pgc_core_t *pgc) {
 static void im1024_state_idle(void *p) { pgc_state_wait(&((im1024_t *)p)->pgc, im1024_state_more); }
 
 static void im1024_state_raw(void *p, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load) {
-        pgc_state_lists(&((im1024_t *)p)->pgc, f, ctx, load);
+        im1024_t *im1024 = (im1024_t *)p;
+        uint32_t n, k = load ? 0 : (uint32_t)im1024->pgc.ss_taken_fifo;
+        pgc_state_lists(&im1024->pgc, f, ctx, load);
+        if (!load && k >= im1024->fifo_len)
+                k = 0;
+        f(ctx, &k, sizeof(k));
+        if (load) {
+                im1024->fifo_rdptr = im1024->fifo_wrptr = 0;
+                if (k >= im1024->fifo_len)
+                        k = 0;
+                for (n = 0; n < k; n++)
+                        f(ctx, &im1024->fifo[n], 1);
+                im1024->fifo_wrptr = k;
+        } else {
+                for (n = 0; n < k; n++)
+                        f(ctx, &im1024->fifo[(im1024->fifo_rdptr + im1024->fifo_len - k + n) % im1024->fifo_len], 1);
+        }
 }
 
-static void im1024_state_loaded(void *p) {
-        im1024_t *im1024 = (im1024_t *)p;
-        im1024->fifo_rdptr = im1024->fifo_wrptr = 0;
-        pgc_state_loaded_core(&im1024->pgc);
-}
+static void im1024_state_preload(void *p) { pgc_state_preload_core(&((im1024_t *)p)->pgc); }
+
+static void im1024_state_loaded(void *p) { pgc_state_loaded_core(&((im1024_t *)p)->pgc); }
 
 void im1024_state(void *p, lr_dev_state_t *st) {
         static const lr_keep_t keep[] = {LR_KEEP(im1024_t, pgc.mapping), LR_KEEP(im1024_t, pgc.cga_mapping),
@@ -889,6 +908,7 @@ void im1024_state(void *p, lr_dev_state_t *st) {
         st->buf[1] = im1024->pgc.cga_vram;
         st->buf_len[1] = 0x4000;
         st->idle = im1024_state_idle;
+        st->preload = im1024_state_preload;
         st->loaded = im1024_state_loaded;
         st->raw = im1024_state_raw;
 }
