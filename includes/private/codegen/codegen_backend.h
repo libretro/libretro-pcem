@@ -7,7 +7,7 @@
 #include "codegen_backend_x86-64.h"
 #elif defined i386 || defined __i386 || defined __i386__ || defined _X86_
 #include "codegen_backend_x86.h"
-#elif defined __ARM_EABI__
+#elif defined __ARM_EABI__ || (defined __arm__ && defined __APPLE__) /* iOS 9: built, not run */
 #include "codegen_backend_arm.h"
 #elif defined __aarch64__
 #include "codegen_backend_arm64.h"
