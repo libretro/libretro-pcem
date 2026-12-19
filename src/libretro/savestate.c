@@ -670,8 +670,10 @@ static const struct {
         {&xtide_device, xtide_state},
         {&xtide_at_device, xtide_state},
         {&xtide_ps1_device, xtide_state},
+#ifdef USE_NETWORKING
         {&ne2000_device, ne2000_state},
         {&rtl8029as_device, ne2000_state},
+#endif
         {&pas16_device, pas16_state},
         {&mfm_at_device, mfm_at_state},
         {&mfm_xebec_device, xebec_state},
