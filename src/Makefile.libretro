@@ -1,9 +1,9 @@
 # PCem libretro core
 #
-#   make -C src -f Makefile.libretro [platform=unix|win|osx|ios-arm64|tvos-arm64|android-<abi>|libnx]
+#   make -C src -f Makefile.libretro [platform=unix|win|osx|ios-arm64|ios9|tvos-arm64|android-<abi>|libnx|libounce]
 #
 # The recompiler back end follows the compiler's target: x86_64, i686, aarch64
-# or 32-bit ARM. On iOS, tvOS and Switch it is built but never run
+# or 32-bit ARM. On iOS, tvOS, Switch and Switch 2 it is built but never run
 # (PCEM_NO_JIT): there is no executable memory for it, and the interpreter
 # emulates the CPU.
 
@@ -45,7 +45,7 @@ else ifeq ($(platform), osx)
       CXXFLAGS += $(APPLE_TARGET)
       LDFLAGS += $(APPLE_TARGET)
    endif
-else ifneq (,$(filter ios-arm64 tvos-arm64,$(platform)))
+else ifneq (,$(filter ios-arm64 ios9 tvos-arm64,$(platform)))
    # iOS and tvOS give apps no memory that generated code can run from, so the
    # CPU is emulated by the interpreter there (PCEM_NO_JIT)
    ifeq ($(platform), tvos-arm64)
@@ -57,8 +57,14 @@ else ifneq (,$(filter ios-arm64 tvos-arm64,$(platform)))
       IOSSDK ?= $(shell xcodebuild -version -sdk iphoneos Path)
       MINVER := -miphoneos-version-min=12.0
    endif
-   CC := cc -arch arm64 -isysroot $(IOSSDK) $(MINVER)
-   CXX := c++ -arch arm64 -isysroot $(IOSSDK) $(MINVER)
+   IOSARCH := arm64
+   # iOS 9 and up on 32-bit devices (armv7)
+   ifeq ($(platform), ios9)
+      IOSARCH := armv7
+      MINVER := -miphoneos-version-min=9.0
+   endif
+   CC := cc -arch $(IOSARCH) -isysroot $(IOSSDK) $(MINVER)
+   CXX := c++ -arch $(IOSARCH) -isysroot $(IOSSDK) $(MINVER)
    fpic := -fPIC
    LDFLAGS += -dynamiclib
    LIBS += -lpthread -lm
@@ -101,6 +107,23 @@ else ifeq ($(platform), libnx)
    HAVE_NETWORKING := 0
    PLATFORM_FLAGS := -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE -ffunction-sections -fdata-sections
    PLATFORM_DEFINES := -D__SWITCH__ -DHAVE_LIBNX -DPCEM_NO_JIT -I$(LIBNX)/include
+else ifeq ($(platform), libounce)
+   # Switch 2 (libounce): a shared object, made into an NRO by elf2nro. The
+   # interpreter runs the CPU (PCEM_NO_JIT), and the same libc gaps as on
+   # libnx take its code paths (HAVE_LIBNX)
+   include $(DEVKITPRO)/libounce/switch2_cpu.mk
+   CC := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+   CXX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-g++
+   AR := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-ar
+   TARGET := $(TARGET_NAME)_libretro_$(platform).elf
+   TRIPLE := aarch64-none-elf
+   HAVE_NETWORKING := 0
+   fpic := $(SWITCH2_CPU) -mtp=soft -fPIC -ftls-model=initial-exec
+   PLATFORM_DEFINES := -D__SWITCH__ -D__SWITCH2__ -DHAVE_LIBNX -DPCEM_NO_JIT -I$(DEVKITPRO)/libounce/include
+   # switch2vars.sh with OUNCE_SHARED=1 (the buildbot) has the specs in
+   # LDFLAGS already; given twice, the linker script is an error
+   SWITCH2_SPECS := $(if $(findstring switch_shared.specs,$(LDFLAGS)),,-specs=$(DEVKITPRO)/libounce/switch_shared.specs)
+   LDFLAGS += -shared $(SWITCH2_SPECS) -Wl,-soname,$(TARGET_NAME)_libretro_$(platform).nro -Wl,-Bsymbolic -Wl,--version-script=link.T -Wl,-z,nodelete
 else ifneq (,$(findstring win,$(platform)))
    TARGET := $(TARGET_NAME)_libretro.dll
    LDFLAGS += -shared -static-libgcc -static-libstdc++ -Wl,--version-script=link.T -Wl,--no-undefined
@@ -154,7 +177,7 @@ ifeq ($(HAVE_NETWORKING),1)
    FEATURE_DEFINES += -DUSE_NETWORKING -I$(CORE_DIR)/src/networking
    ifneq (,$(findstring win,$(platform)))
       LIBS += -liphlpapi
-   else ifneq (,$(filter osx ios-arm64 tvos-arm64,$(platform)))
+   else ifneq (,$(filter osx ios-arm64 ios9 tvos-arm64,$(platform)))
       LIBS += -lresolv
    endif
 endif
@@ -190,6 +213,11 @@ CXXFLAGS += $(OPTFLAGS) $(fpic) $(PLATFORM_FLAGS) $(DEFINES) $(FEATURE_DEFINES) 
 OBJECTS := $(patsubst %.cpp,%.o,$(patsubst %.cc,%.o,$(SOURCES:.c=.o)))
 
 all: $(TARGET)
+ifeq ($(platform), libounce)
+all: $(TARGET_NAME)_libretro_$(platform).nro
+$(TARGET_NAME)_libretro_$(platform).nro: $(TARGET)
+	$(DEVKITPRO)/tools/bin/elf2nro $< $@
+endif
 
 $(TARGET): $(OBJECTS)
 ifeq ($(STATIC_LINKING),1)
@@ -219,6 +247,6 @@ $(HOST_CDROM_OBJECT): CFLAGS := $(CFLAGS) -Dioctl_open=host_ioctl_open -Dioctl_r
 	$(CXX) -c -o $@ $< $(CXXFLAGS)
 
 clean:
-	rm -f $(OBJECTS) $(TARGET)
+	rm -f $(OBJECTS) $(TARGET) $(TARGET_NAME)_libretro_libounce.nro
 
 .PHONY: all clean
