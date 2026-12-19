@@ -766,7 +766,9 @@ static void *xebec_init() {
 static void xebec_close(void *p) {
         xebec_t *xebec = (xebec_t *)p;
 
-        rom_deinit(&xebec->bios_rom);
+        /* not rom_deinit(): the memory's mappings go all at once when the
+         * machine is reset, and walking their list here met those of devices
+         * already closed and freed (a crash at every reset) */
         hdd_close(&xebec->drives[0].hdd_file);
         hdd_close(&xebec->drives[1].hdd_file);
 
