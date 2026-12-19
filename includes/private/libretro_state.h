@@ -43,6 +43,9 @@ typedef struct lr_dev_state_t {
         struct lr_dev_state_t *next;
         /* the OPL chips the device has (opl_nr[] of opl_state_save()) */
         int opl_n, opl_nr[2];
+        /* parts of a size of their own (the PGC's command lists), written
+         * or read last through f; load tells which */
+        void (*raw)(void *p, void (*f)(void *ctx, void *v, size_t n), void *ctx, int load);
 } lr_dev_state_t;
 
 /* the state's writer and reader of a variable, for parts made of many */
