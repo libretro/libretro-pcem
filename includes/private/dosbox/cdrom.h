@@ -116,7 +116,7 @@ class CDROM_Interface_Image : public CDROM_Interface {
 
             private:
                 BinaryFile();
-                std::ifstream *file;
+                std::istream *file;
         };
 
         struct Track {

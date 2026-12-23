@@ -7,6 +7,7 @@
 #include "fdc.h"
 #include "fdd.h"
 #include "timer.h"
+#include "libretro_vfs.h" /* images at saf:// paths: fopen through the frontend */
 
 int disc_drivesel = 0;
 pc_timer_t disc_poll_timer;

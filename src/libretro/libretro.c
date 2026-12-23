@@ -59,6 +59,7 @@
 #ifdef USE_NETWORKING
 #include "nethandler.h"
 #endif
+#include "libretro_vfs.h" /* content at saf:// paths: fopen through the frontend */
 
 #ifdef _WIN32
 #include <direct.h>
@@ -1396,6 +1397,7 @@ void retro_set_environment(retro_environment_t cb) {
         const char *sys = NULL;
 
         environ_cb = cb;
+        pcem_vfs_init(cb);
         if (cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &logging))
                 log_cb = logging.log;
         cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_content);
