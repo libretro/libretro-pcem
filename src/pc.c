@@ -62,6 +62,7 @@
 #include "paths.h"
 #include "plugin.h"
 #include "viewer.h"
+#include "libretro_vfs.h" /* a CD image at a saf:// path: fopen through the frontend */
 
 #ifdef USE_NETWORKING
 #include "nethandler.h"
