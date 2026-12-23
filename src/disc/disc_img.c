@@ -3,6 +3,7 @@
 #include "disc.h"
 #include "disc_img.h"
 #include "disc_sector.h"
+#include "libretro_vfs.h" /* images at saf:// paths: fopen through the frontend */
 
 static struct {
         FILE *f;

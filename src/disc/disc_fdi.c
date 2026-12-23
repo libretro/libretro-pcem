@@ -5,6 +5,7 @@
 #include "disc_fdi.h"
 #include "fdc.h"
 #include "fdi2raw.h"
+#include "libretro_vfs.h" /* images at saf:// paths: fopen through the frontend */
 
 static struct {
         FILE *f;

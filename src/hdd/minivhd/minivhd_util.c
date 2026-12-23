@@ -17,6 +17,7 @@
 #include "minivhd/minivhd_internal.h"
 #include "minivhd/minivhd_util.h"
 #include "minivhd/minivhd.h"
+#include "libretro_vfs.h" /* images at saf:// paths: fopen through the frontend */
 
 const char MVHD_CONECTIX_COOKIE[] = "conectix";
 const char MVHD_CREATOR[] = "pcem";

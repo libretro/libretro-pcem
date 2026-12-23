@@ -5,6 +5,7 @@
 PCEM_SOURCES := \
 	$(CORE_DIR)/src/libretro/libretro.c \
 	$(CORE_DIR)/src/libretro/savestate.c \
+	$(CORE_DIR)/src/libretro/libretro_vfs.c \
 	$(CORE_DIR)/src/sdl2/sdl2-viewer.c \
 	$(CORE_DIR)/src/bus/mca.c \
 	$(CORE_DIR)/src/bus/pci.c \

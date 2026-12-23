@@ -30,6 +30,7 @@
 #include <vector>
 #include <sys/stat.h>
 #include "dosbox/cdrom.h"
+#include "libretro_vfs.h"
 
 #if !defined(WIN32) && !defined(HAVE_LIBNX)
 #include <libgen.h>
@@ -40,12 +41,74 @@
 using namespace std;
 
 #define MAX_LINE_LENGTH 512
-#define MAX_FILENAME_LENGTH 256
+// (the paths Android's storage access hands over are long)
+#define MAX_FILENAME_LENGTH 4096
 #define CROSS_LEN 512
 
 #define safe_strncpy(a, b, n) do { strncpy((a),(b),(n)-1); (a)[(n)-1] = 0; } while (0)
 
+#ifdef __LIBRETRO__
+// An image only the frontend can open (a saf:// path): a stream over the FILE
+// libretro_vfs.c gives for it
+#ifdef _WIN32
+#define fseeko _fseeki64
+#define ftello _ftelli64
+#endif
+class FrontendFileBuf : public std::streambuf {
+public:
+	explicit FrontendFileBuf(FILE *f) : f(f) {
+		setg(buf, buf, buf);
+	}
+	~FrontendFileBuf() {
+		fclose(f);
+	}
+
+protected:
+	int_type underflow() {
+		size_t n = fread(buf, 1, sizeof(buf), f);
+		if (n == 0)
+			return traits_type::eof();
+		setg(buf, buf, buf + n);
+		return traits_type::to_int_type(buf[0]);
+	}
+	pos_type seekoff(off_type off, ios_base::seekdir dir, ios_base::openmode) {
+		int whence = dir == ios_base::beg ? SEEK_SET : dir == ios_base::end ? SEEK_END : SEEK_CUR;
+		if (dir == ios_base::cur)
+			off -= egptr() - gptr();        // what is still in the buffer
+		setg(buf, buf, buf);
+		if (fseeko(f, (off_t)off, whence) != 0)
+			return pos_type(off_type(-1));
+		return pos_type(off_type(ftello(f)));
+	}
+	pos_type seekpos(pos_type pos, ios_base::openmode which) {
+		return seekoff(off_type(pos), ios_base::beg, which);
+	}
+
+private:
+	FILE *f;
+	char buf[16384];
+};
+
+class FrontendFileStream : public std::istream {
+public:
+	explicit FrontendFileStream(FILE *f) : std::istream(NULL), sb(f) {
+		rdbuf(&sb);
+	}
+
+private:
+	FrontendFileBuf sb;
+};
+#endif
+
 CDROM_Interface_Image::BinaryFile::BinaryFile(const char *filename, bool &error) {
+#ifdef __LIBRETRO__
+	if (pcem_path_has_scheme(filename)) {
+		FILE *f = pcem_fopen(filename, "rb");
+		file = f ? new FrontendFileStream(f) : NULL;
+		error = file == NULL;
+		return;
+	}
+#endif
 	file = new ifstream(filename, ios::in | ios::binary);
 	error = (file == NULL) || (file->fail());
 }
@@ -271,8 +334,27 @@ bool CDROM_Interface_Image::LoadCueSheet(char *cuefile) {
 	char tmp[MAX_FILENAME_LENGTH];        // dirname can change its argument
 	safe_strncpy(tmp, cuefile, MAX_FILENAME_LENGTH);
 	string pathname(dirname(tmp));
-	ifstream in;
-	in.open(cuefile, ios::in);
+	ifstream fin;
+	istream *pin = &fin;
+#ifdef __LIBRETRO__
+	// a cue sheet only the frontend can open, read whole
+	istringstream sin;
+	if (pcem_path_has_scheme(cuefile)) {
+		FILE *f = pcem_fopen(cuefile, "rb");
+		string text;
+		char chunk[4096];
+		size_t n;
+		if (!f)
+			return false;
+		while ((n = fread(chunk, 1, sizeof(chunk), f)) > 0)
+			text.append(chunk, n);
+		fclose(f);
+		sin.str(text);
+		pin = &sin;
+	} else
+#endif
+	fin.open(cuefile, ios::in);
+	istream &in = *pin;
 	if (in.fail())
 		return false;
 
@@ -467,6 +549,16 @@ bool CDROM_Interface_Image::HasAudioTracks(void) {
 	return false;
 }
 
+#ifdef __LIBRETRO__
+// stat for the frontend's files too
+static int cue_stat(const char *path, struct stat *st) {
+	if (pcem_path_has_scheme(path))
+		return pcem_path_exists(path) ? 0 : -1;
+	return stat(path, st);
+}
+#define stat(path, st) cue_stat(path, st)
+#endif
+
 bool CDROM_Interface_Image::GetRealFileName(string &filename, string &pathname) {
 	// check if file exists
 	struct stat test;
@@ -505,6 +597,7 @@ bool CDROM_Interface_Image::GetRealFileName(string &filename, string &pathname) 
 #endif
 	return false;
 }
+#undef stat
 
 bool CDROM_Interface_Image::GetCueKeyword(string &keyword, istream &in) {
 	in >> keyword;

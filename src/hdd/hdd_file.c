@@ -8,6 +8,7 @@
 #include "ramdisk/ramdisk.h"
 #include "minivhd/minivhd.h"
 #include "minivhd/minivhd_util.h"
+#include "libretro_vfs.h" /* images at saf:// paths: fopen through the frontend */
 
 #if (defined(__APPLE__) && defined(__MACH__)) || defined(__ANDROID__) || defined(HAVE_LIBNX)
         #define fseeko64 fseeko
